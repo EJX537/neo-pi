@@ -527,7 +527,6 @@ export const tuiSelectionPaint = target<unknown, [screen: string[], layout?: { r
 
 /**
  * Uploads new kitty images and re-places known ones by id from `uploadedKittyImages`.
- * `mermaid.ghostty-fix` forgets uploads on frames that clear.
  */
 export const tuiPrepareKitty = target<AltScreenInternals, [screen: string[]], unknown>({
 	id: "TuiAltScreen.prepareKittyScreen",

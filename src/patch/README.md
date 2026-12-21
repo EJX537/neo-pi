@@ -89,7 +89,7 @@ The layers on pi internals, by owner: `neo-pi/blocks` (the layer on `updateConte
 `handleMouse`, and the press claim around `dispatchMouseToLayout`), `neo-pi/user` (`neo-pi.user-cell`: the one layer that
 calls the `registerUserCellRenderer` hook), `neo-pi/copy`
 (table-selection, selection-source, and selection-paint: `TuiAltScreen.applySelection`, where a
-selection reads the layout it is drawn on rather than `currentLayout`, which is the frame before), `mermaid` (patch, ghostty-fix, debug), `neo-pi/ui` (pointer, glass,
+selection reads the layout it is drawn on rather than `currentLayout`, which is the frame before), `mermaid` (patch, debug), `neo-pi/ui` (pointer, glass,
 float, live), `neo-pi/display` (`neo-pi.display.fallback-title`: the readable title on a tool pi draws
 from its raw name; the thinking label is pi's own Markdown transformer, not a patch), `tool-display`
 (user-message box, tool-rail), `pi-identity`,
