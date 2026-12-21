@@ -1,0 +1,139 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"$id": "neo-pi.schema.json",
+	"title": "neo-pi: user key bindings, window and display settings",
+	"description": "Layered over the native bindings and those extensions register. Data only: binds keys to registered command ids, defines key aliases, switches modes on or off, says how the window tree draws, switches neo-pi's display features, and sets how ephemeral notices show and how long they last. Run /neo-pi to list contexts, modes, commands, the effective key map and any conflicts.",
+	"type": "object",
+	"additionalProperties": false,
+	"properties": {
+		"$schema": { "type": "string" },
+		"windows": {
+			"description": "How the window tree draws its splits. Read when the config loads; \"/neo-pi reload\" reads it again.",
+			"type": "object",
+			"additionalProperties": false,
+			"properties": {
+				"separators": {
+					"description": "Draw neovim's separators between windows: one cell of │ between windows side by side, ─ between windows stacked, box-drawing joins where they meet, and the current window's edges in the accent colour. The cell comes off the windows' area, not the prompt dock. On by default; an extension can turn them off for one layout with openLayout's separators option.",
+					"type": "boolean",
+					"default": true,
+					"examples": [true, false]
+				}
+			}
+		},
+		"display": {
+			"description": "What neo-pi adds to pi's own drawing, on by default. Display only: with either off, the agent sees and does exactly what it does with it on.",
+			"type": "object",
+			"additionalProperties": false,
+			"properties": {
+				"fallbackTitle": {
+					"description": "The readable label and the glyph on a tool pi draws a title for from its raw name: pi alone draws `vcc_recall`, and this draws `VCC Recall` with its icon. Off leaves pi's raw name.",
+					"type": "boolean",
+					"default": true,
+					"examples": [true, false]
+				},
+				"thinkingLabel": {
+					"description": "The `Thinking:` label in front of reasoning blocks. Display only; the label never reaches the model.",
+					"type": "boolean",
+					"default": true,
+					"examples": [true, false]
+				}
+			}
+		},
+		"messages": {
+			"description": "Ephemeral notices: what pi's showError, showWarning and showStatus write, what ctx.ui.notify reaches, and what extensions send with neo.notify. Read when the config loads; /neo-pi reload reads it again.",
+			"type": "object",
+			"additionalProperties": false,
+			"properties": {
+				"view": {
+					"description": "Where a notice draws: a non-capturing float overlay anchored bottom right (float), a msg window in the window tree that takes 0 rows while empty (window), or both. Default float.",
+					"type": "string",
+					"enum": ["float", "window", "both"],
+					"default": "float",
+					"examples": ["float", "window", "both"]
+				},
+				"show": {
+					"description": "When the view shows: only while a layout with cover screen is open (covered, since the transcript shows notices otherwise), or always (always). Notices are recorded in the history in both cases. Default covered.",
+					"type": "string",
+					"enum": ["covered", "always"],
+					"default": "covered",
+					"examples": ["covered", "always"]
+				},
+				"timeout": {
+					"description": "Milliseconds a notice of any kind but error stays visible. 0 keeps it until replaced. Default 4000.",
+					"type": "number",
+					"minimum": 0,
+					"default": 4000,
+					"examples": [4000, 8000, 0]
+				},
+				"errorTimeout": {
+					"description": "Milliseconds an error notice stays visible. 0 keeps it until replaced. Default 8000.",
+					"type": "number",
+					"minimum": 0,
+					"default": 8000,
+					"examples": [8000, 15000, 0]
+				},
+				"history": {
+					"description": "How many notices the history ring keeps, oldest dropped first. The pager lists them oldest first, newest last. Default 500.",
+					"type": "integer",
+					"minimum": 0,
+					"default": 500,
+					"examples": [500, 100, 0]
+				}
+			}
+		},
+		"timeout": {
+			"description": "Milliseconds a pending key sequence (`g g`, `<leader> g x`) waits for its next key before it is dropped, as in Vim's `timeoutlen`. Each key restarts the wait. While only the leader is pending, `leaderTimeout` applies instead. 0 waits forever. Default 1000.",
+			"type": "number",
+			"minimum": 0,
+			"default": 1000,
+			"examples": [1000, 500, 0]
+		},
+		"leaderTimeout": {
+			"description": "Milliseconds the leader alone waits for its next key, with its hint open. After the next key, `timeout` applies. 0 keeps the hint open until a key is pressed. Default 0.",
+			"type": "number",
+			"minimum": 0,
+			"default": 0,
+			"examples": [0, 2000]
+		},
+		"aliases": {
+			"description": "Key aliases. `<name>` in a key sequence expands to the alias's keys. The native set defines `leader` as `space`.",
+			"type": "object",
+			"additionalProperties": { "$ref": "#/$defs/keys" },
+			"examples": [{ "leader": "space" }]
+		},
+		"modes": {
+			"description": "Per context, switch modes it supports on or off. A context cannot gain a mode it does not support. Native: session supports normal, visual (text in one cell, v) and visualCells (a range of cells, V), all on; input supports insert (on), normal (off) and visual (on, reached from normal); tree and resume are pi's own tree and session pickers, and support picker only.",
+			"type": "object",
+			"additionalProperties": {
+				"type": "object",
+				"additionalProperties": { "type": "boolean" }
+			},
+			"examples": [{ "input": { "normal": true } }]
+		},
+		"bindings": {
+			"description": "Scope → key sequence → command id. A scope is `<context>:<mode>`; either part may be `*`, which must be written out for a binding to apply in every context or mode. Lookup tries the current context, then its parents, then `*`; within each, the current mode before `*`. `null` masks the keys: no binding applies for them in that scope and in every scope below it in that chain, so `session:normal` can remove a `*:normal` binding there and in its child contexts while `input:normal` keeps it. A `null` that masks nothing is reported.",
+			"type": "object",
+			"propertyNames": { "pattern": "^[^:\\s]+:[^:\\s]+$" },
+			"additionalProperties": {
+				"type": "object",
+				"propertyNames": { "$ref": "#/$defs/keys" },
+				"additionalProperties": {
+					"anyOf": [{ "type": "string", "pattern": "\\S" }, { "type": "null" }]
+				}
+			},
+			"examples": [
+				{
+					"*:normal": { "<leader> s": "app.session.new", "<leader> n": null, "ctrl+w q": "win.close" },
+					"session:normal": { "ctrl+e": "session.scroll.down", "ctrl+w l": "win.right" }
+				}
+			]
+		}
+	},
+	"$defs": {
+		"keys": {
+			"description": "pi key ids separated by spaces, e.g. `j`, `G`, `ctrl+d`, `g g`, `<leader> c`, `ctrl+w h`. A printable key is its character; the space bar is `space`. Windows take neovim's `ctrl+w` keys: `h`, `j`, `k` and `l` move between them, `w` cycles, `c` closes, `o` keeps only the current one, `H`, `J`, `K` and `L` move the current window to the far edge at full height or width, `r` rotates the current split and `x` exchanges the current window with the next one, and `=`, `<`, `>`, `+` and `-` resize.",
+			"type": "string",
+			"pattern": "\\S"
+		}
+	}
+}

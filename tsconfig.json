@@ -1,0 +1,25 @@
+{
+	"compilerOptions": {
+		"target": "ES2023",
+		"lib": ["ES2023"],
+		"module": "ESNext",
+		"moduleResolution": "bundler",
+		"allowImportingTsExtensions": true,
+		"strict": true,
+		"noEmit": true,
+		"esModuleInterop": true,
+		"skipLibCheck": true,
+		"forceConsistentCasingInFileNames": true,
+		"types": ["node"],
+		// Inside the extensions checkout, typecheck against the pi build that actually runs.
+		// `npm run sync` there rewrites the version; a checkout without that directory falls
+		// back to node_modules.
+		"paths": {
+			"@earendil-works/pi-coding-agent": ["../../install/releases/1.10.0/node_modules/@earendil-works/pi-coding-agent/dist/index.d.ts"],
+			"@earendil-works/pi-agent-core": ["../../install/releases/1.10.0/node_modules/@earendil-works/pi-agent-core/dist/index.d.ts"],
+			"@earendil-works/pi-tui": ["../../install/releases/1.10.0/node_modules/@earendil-works/pi-tui/dist/index.d.ts"],
+			"@earendil-works/pi-ai": ["../../install/releases/1.10.0/node_modules/@earendil-works/pi-ai/dist/compat.d.ts"]
+		}
+	},
+	"include": ["src/**/*.ts"]
+}

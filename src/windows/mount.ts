@@ -1,0 +1,466 @@
+/**
+ * Mounting the window tree in pi's fullscreen layout.
+ *
+ * pi builds `VStack([transcript, dock])` and hands it to `tui.setLayoutRoot` when it mounts the
+ * TUI; it clears the root when it leaves fullscreen. This wraps that call: the tree becomes pi's
+ * whole root. The session window holds pi's transcript scroll view, so scrolling, prompt jumps,
+ * search, the cell cursor, images and the scrollbar keep working there. Each of pi's views is the
+ * component of a built-in buffer that pi owns. pi's dock is split into three views, one per buffer: the entries above the prompt's (`status`), the entry that is
+ * pi's `editorContainer` (`prompt`), and the entries below it (`footer`), each with pi's own
+ * options. Their windows sit below the session window and take the rows their content draws, so the
+ * default tree lays out as pi's own root does. Where each component landed is read from the painted
+ * frame (`applySearchHighlights`): a resize moves the cells asked for, and `ctrl+w h` finds the
+ * window that is really on the left.
+ *
+ * A layout that covers the screen hides the dock windows, and the tree gets every row. They come
+ * back while the user needs the prompt: the prompt they are typing into, or a dialog in its place.
+ * Each frame decides whether that is the case, through the `visible` predicate of the dock windows'
+ * stack entries, so pi's next paint shows it: nothing pi does has to call in. A prompt the user needs
+ * while no window shows it is mounted below the tree, so a dialog stays answerable.
+ */
+
+import { isViewportTUI, ScrollView, type StackEntry, VStack } from "@earendil-works/pi-tui";
+import type { Component, TUI, TuiAltScreen, TuiMouseEvent } from "@earendil-works/pi-tui";
+import { isMainEditor } from "../host/keys.ts";
+import { record as logFailure } from "../log/index.ts";
+import { onRendererStart } from "../host/renderer.ts";
+import { getModes, type ModesApi } from "../host/surfaces.ts";
+import { interactiveMode } from "../patch/interactive.ts";
+import { patch } from "../patch/patch.ts";
+import { interactiveSwitchTuiMode, layoutMouseDispatch, tuiSearchHighlights, tuiSetLayoutRoot, type LayoutBoxInternals, type LayoutRootInternals, type StackInternals } from "../patch/targets.ts";
+import { attachFloats, detachFloats } from "./floats.ts";
+import { isFloat, type Mount, type Rect, type SeparatorRect, state } from "./state.ts";
+import { auto, componentOf, leaves, shared, splits, staleSeparators } from "./tree.ts";
+import { PROMPT_CONTEXT, SESSION_CONTEXT } from "./types.ts";
+import type { Window } from "./types.ts";
+import { createSessionWindow, defaultTree, dropTree, setCurrentWin, settle, settlePanes, windowOf } from "./windows.ts";
+
+const OWNER = "neo-pi.windows";
+
+/**
+ * Take pi's layout root so windows can live in it. Returns the disposer, which also lets go of
+ * the tree's placement: pi keeps the root it had and the extension stops wrapping it.
+ */
+export function installWindows(): () => void {
+	const disposers = [
+		patch(tuiSetLayoutRoot, {
+			owner: OWNER,
+			around(next, component) {
+				return next(compose(this as unknown as TuiAltScreen, component));
+			},
+		}),
+		patch(tuiSearchHighlights, {
+			owner: OWNER,
+			around(this: unknown, next, screen, layout) {
+				record(this as TuiAltScreen, layout.root);
+				return next(screen, layout);
+			},
+		}),
+		// pi refuses a TUI mode switch while any overlay sits in its renderer's stack, non-capturing
+		// ones included: every float overlay comes off before the switch and goes back on after it,
+		// on the renderer there is now. Another overlay would refuse the switch, so leave the floats
+		// where they are and keep their order.
+		patch(interactiveSwitchTuiMode, {
+			owner: OWNER,
+			around(next, ...args) {
+				const renderer = (this as unknown as { renderer?: SwitchRenderer }).renderer;
+				if (renderer?.mode === args[0] || otherOverlay(renderer)) return next(...args);
+				detachFloats();
+				const switched = next(...args);
+				attachFloats();
+				return switched;
+			},
+		}),
+		patch(layoutMouseDispatch, {
+			owner: OWNER,
+			around(next, event) {
+				return componentPress(event, next);
+			},
+		}),
+		onRendererStart(adoptStarted),
+	];
+	return () => {
+		for (const dispose of disposers) dispose?.();
+	};
+}
+
+/**
+ * pi-tui hands a component buffer's component its mouse events itself, since the component is the
+ * window's layout child. Two rules a pane keeps for a line buffer apply here too. While a dialog of
+ * pi's holds the focus, the component gets no event. A press the component takes makes its window
+ * current. pi's own buffers keep pi's routing.
+ */
+function componentPress(event: TuiMouseEvent, next: (event: TuiMouseEvent) => unknown): unknown {
+	const win = componentWinAt(event.screenX, event.screenY);
+	if (win === undefined) return next(event);
+	const rect = state().mount?.rects.get(win.view as Component);
+	const focused = state().mount?.tui.getFocusedComponent();
+	if (rect && focused !== null && focused !== undefined && !isMainEditor(focused) && windowOf(focused) === undefined) {
+		if (event.type === "move") return undefined;
+		// pi-tui sends the rest of the gesture to the press's target: the sink, not the component.
+		return { handled: true, target: { component: SINK, originX: rect.x, originY: rect.y, width: rect.width, height: rect.height } };
+	}
+	const result = next(event);
+	if (result !== undefined && event.type === "press" && state().wins.get(win.id) === win) setCurrentWin(win);
+	return result;
+}
+
+/** Takes the mouse events of a gesture that starts while a dialog of pi's holds the focus, and does nothing. */
+const SINK: Component = {
+	render: () => [],
+	invalidate() {},
+	handleMouse: () => ({ handled: true }),
+};
+
+/** The tree window of a caller's component buffer under a screen cell on the last painted frame. */
+function componentWinAt(x: number, y: number): Window | undefined {
+	const s = state();
+	const rects = s.mount?.rects;
+	if (!rects) return undefined;
+	for (const win of s.wins.values()) {
+		if (win.buf.kind !== "component" || win.buf.owner !== "caller" || win.view === undefined || isFloat(win)) continue;
+		const rect = rects.get(win.view);
+		if (rect && x >= rect.x && x < rect.x + rect.width && y >= rect.y && y < rect.y + rect.height) return win;
+	}
+	return undefined;
+}
+
+/** The renderer fields the TUI mode switch layer reads. */
+interface SwitchRenderer {
+	mode?: string;
+	overlayStack?: readonly { component?: unknown }[];
+}
+
+/** Whether the renderer holds an overlay that is not one of our floats: pi refuses a switch while one is open. */
+function otherOverlay(renderer: SwitchRenderer | undefined): boolean {
+	const stack = renderer?.overlayStack ?? (state().mount?.tui as unknown as SwitchRenderer | undefined)?.overlayStack;
+	if (!Array.isArray(stack)) return false;
+	const views = new Set<unknown>();
+	for (const entry of state().floats) if (entry.win.view !== undefined) views.add(entry.win.view);
+	return stack.some((entry) => !views.has(entry.component));
+}
+
+/** The root to hand pi: the tree, whichever root of pi's or neo-pi's asks for it. */
+function compose(tui: TuiAltScreen, component: Component | undefined): Component | undefined {
+	const mount = state().mount;
+	if (component === undefined) {
+		leave();
+		return undefined;
+	}
+	if (mount && (component === mount.root || mount.built.has(component))) {
+		return shown(mount);
+	}
+	// pi built another root: /settings switched the TUI mode.
+	adopt(tui, component);
+	const mounted = state().mount;
+	return mounted ? shown(mounted) : component;
+}
+
+/**
+ * What pi gets as its root: the tree's own stack, or a window's view in a stack of its own when the
+ * tree is one window. The prompt's view goes below it while the user needs a prompt no window shows.
+ */
+function shown(mount: Mount): Component {
+	const tree = state().tree;
+	const body = tree ? componentOf(tree) : undefined;
+	if (!tree || !body) return mount.root;
+	const below = promptBelow(mount);
+	mount.below = below;
+	if (mount.shown?.body === body && mount.shown.below === below) return mount.shown.root;
+	let root: Component = body;
+	if (tree.kind === "win" || below) {
+		const entries = [{ component: body, ...shared() }];
+		const prompt = state().prompt.component;
+		if (below && prompt) entries.push({ component: prompt, ...auto(mount.promptMinSize) });
+		root = new VStack(entries);
+	}
+	mount.built.add(root);
+	mount.shown = { body, below, root };
+	return root;
+}
+
+/** Whether the prompt's view goes below the tree: the user needs the prompt, and no window shows it. */
+function promptBelow(mount: Mount): boolean {
+	const tree = state().tree;
+	if (!tree || leaves(tree).some((leaf) => leaf.win.buf === state().prompt)) return false;
+	return promptNeeded(mount);
+}
+
+/** Whether a layout took the whole screen and pi's dock with it. */
+function covering(): boolean {
+	return state().covers.size > 0;
+}
+
+/**
+ * Take pi's whole screen for a layout: the tree gets the dock's rows too, until the token comes
+ * back to `releaseScreen`. `close` closes the layout that holds it: the screen holds one covering
+ * layout, so the next one to take it closes the last.
+ */
+export function takeScreen(close: () => void): object {
+	const token = {};
+	state().covers.set(token, close);
+	coverChanged();
+	return token;
+}
+
+/** Call `listener` when a covering layout takes or gives back the screen; returns the unsubscribe. */
+export function onCoverChange(listener: () => void): () => void {
+	const listeners = state().coverListeners;
+	listeners.add(listener);
+	return () => listeners.delete(listener);
+}
+
+function coverChanged(): void {
+	for (const listener of state().coverListeners) {
+		try {
+			listener();
+		} catch (error) {
+			logFailure("error", "windows", "a cover listener threw", error);
+		}
+	}
+}
+
+/** Close every layout that holds the screen, before another one takes it. */
+export function closeCovering(): void {
+	for (const close of [...state().covers.values()]) close();
+}
+
+/** Give the screen back: false when this layout had already given it, as leaving fullscreen does. */
+export function releaseScreen(token: object): boolean {
+	const released = state().covers.delete(token);
+	if (released) coverChanged();
+	return released;
+}
+
+/**
+ * Whether the dock windows stay hidden while a layout covers the screen. The prompt the user is
+ * typing into has to be seen, and so does a dialog in its place: pi draws `select`, `confirm`,
+ * `input` and `editor` there, over the editor slot. The three dock windows come back together for
+ * those two only: a status line, a queued message or a widget would bring the prompt with it. They
+ * wait until the layout closes.
+ */
+function dockHidden(mount: Mount): boolean {
+	return covering() && !promptNeeded(mount);
+}
+
+/**
+ * Whether the user needs the prompt's view: a dialog, an input or pi's own picker took the main
+ * editor out of it, or the user is typing into the prompt.
+ */
+function promptNeeded(mount: Mount): boolean {
+	const prompt = state().prompt.component;
+	if (prompt && !holdsPrompt(prompt)) return true;
+	return getModes()?.current().context === PROMPT_CONTEXT;
+}
+
+/** Whether pi's main prompt is somewhere inside `component`, which a dialog replaces while one is open. */
+function holdsPrompt(component: Component): boolean {
+	if (isMainEditor(component)) return true;
+	return childrenOf(component).some(holdsPrompt);
+}
+
+/** The components inside one: a container's children, or a stack's entries. */
+function childrenOf(component: Component): readonly Component[] {
+	const held = component as unknown as { children?: readonly Component[]; entries?: StackEntry[] };
+	return [...(held.children ?? []), ...(held.entries ?? []).map((entry) => entry.component)];
+}
+
+/**
+ * Take pi's root: the session window shows pi's transcript scroll view, as window 1, and fresh
+ * status, prompt and footer windows show pi's dock below it. A root on another renderer leaves the
+ * old renderer's tree behind, so it goes first, as when fullscreen ends.
+ */
+function adopt(tui: TuiAltScreen, root: Component): void {
+	if (state().mount) leave();
+	const entries = entriesOf(root);
+	const transcript = entries?.find((entry) => entry.component instanceof ScrollView && entry.component.primary)?.component;
+	if (!entries || !(transcript instanceof ScrollView)) {
+		warnOnce("pi's fullscreen layout root no longer wraps the transcript's scroll view: windows are off");
+		return;
+	}
+	const s = state();
+	// pi's root is its transcript above its dock: the dock is the entry the transcript is not in.
+	const dock = [...entries].reverse().find((entry) => entry.component !== transcript)?.component;
+	const { views, promptMinSize } = splitDock(dock ?? root);
+	s.session.component = transcript;
+	s.status.component = views.status;
+	s.prompt.component = views.prompt;
+	s.footer.component = views.footer;
+	const session = s.sessionWin ?? createSessionWindow();
+	session.buf = s.session;
+	session.view = transcript;
+	session.focusable = true;
+	s.wins.set(session.id, session);
+	const mount: Mount = {
+		tui,
+		root,
+		promptMinSize,
+		built: new WeakSet(),
+		hiding: false,
+		hidden: () => dockHidden(mount),
+		rects: new Map(),
+		separators: [],
+	};
+	// The dock windows' views come from the mount, so it is in place before they open.
+	s.mount = mount;
+	s.tree = defaultTree(session);
+	s.current = session;
+	attachFloats();
+}
+
+/**
+ * The views of pi's dock: the entries before the prompt's, the prompt's entry, and the entries after
+ * it, each with pi's own options. A dock with no prompt entry is the prompt's view whole, with
+ * nothing above or below it.
+ */
+function splitDock(dock: Component): { views: { status: Component; prompt: Component; footer: Component }; promptMinSize: number } {
+	const entries = entriesOf(dock);
+	const at = entries === undefined ? -1 : promptEntry(entries);
+	if (entries === undefined || at < 0) {
+		if (!holdsPrompt(dock)) warnOnce("no entry of pi's dock holds the prompt: the whole dock is the prompt buffer's view");
+		return { views: { status: new VStack(), prompt: dock, footer: new VStack() }, promptMinSize: 1 };
+	}
+	const prompt = entries[at] as StackEntry;
+	return {
+		views: { status: new VStack(entries.slice(0, at)), prompt: prompt.component, footer: new VStack(entries.slice(at + 1)) },
+		promptMinSize: prompt.minSize ?? 1,
+	};
+}
+
+/**
+ * The dock entry that holds the prompt: pi's own `editorContainer`, or the entry that holds pi's
+ * main editor. The container names the entry even while its slot is empty, which it is at pi's
+ * first frame when an extension holds the stock editor back, and while a dialog takes its place.
+ */
+function promptEntry(entries: readonly StackEntry[]): number {
+	const slot = interactiveMode()?.editorContainer;
+	const at = slot === undefined ? -1 : entries.findIndex((entry) => entry.component === slot);
+	return at >= 0 ? at : entries.findIndex((entry) => holdsPrompt(entry.component));
+}
+
+/**
+ * pi left fullscreen: close every window but the session window, and keep every buffer. The tree
+ * goes whichever renderer asks: the mounted one, or the one pi is about to replace it with.
+ */
+function leave(): void {
+	const s = state();
+	if (!s.mount) return;
+	s.mount = undefined;
+	// The screen went with the mount, and a layout cannot take it back across one.
+	const hadCovers = s.covers.size > 0;
+	s.covers.clear();
+	if (hadCovers) coverChanged();
+	dropTree();
+	// pi's views went with its renderer: the next mount hands the built-in buffers new ones.
+	for (const buf of [s.session, s.status, s.prompt, s.footer]) buf.component = undefined;
+}
+
+/**
+ * pi started a renderer: adopt the root it set if the layer never saw the call, as when the
+ * extension loads after the TUI mounted, or pi built a new renderer for another TUI mode.
+ */
+function adoptStarted(tui: TuiAltScreen): void {
+	const root = (tui as unknown as LayoutRootInternals).layoutRoot;
+	const mount = state().mount;
+	if (!root || root === mount?.root || mount?.built.has(root)) return;
+	// Set it again through the layer, which takes the root in and composes it.
+	if (!mount) adopt(tui, root);
+	tui.setLayoutRoot(root);
+}
+
+/**
+ * Take the root pi already mounted, when the layer never saw pi set it: neo-pi loaded into a pi
+ * whose TUI was up first, as a `/reload` does in a process that started before windows existed.
+ * pi sets its root once, at mount, so nothing else would hand it over. Setting it again goes
+ * through the layer with pi's real renderer as `this`, which is the one the frame layer sees.
+ */
+export function adoptMounted(tui: TUI): void {
+	if (state().mount || !isViewportTUI(tui)) return;
+	const root = (tui as unknown as LayoutRootInternals).layoutRoot;
+	if (root) tui.setLayoutRoot(root);
+}
+
+/**
+ * Whether pi's main editor holds pi-tui's focus now, or nothing does: the keys go to the prompt.
+ * A focusable float or a pi dialog holds focus on its own component instead, so `false`.
+ */
+export function editorFocused(): boolean {
+	const tui = state().mount?.tui;
+	if (!tui) return true;
+	const focused = tui.getFocusedComponent();
+	return focused === null || isMainEditor(focused);
+}
+
+/** Where each component of the frame landed, for movement and resizing. */
+function record(tui: TuiAltScreen, root: LayoutBoxInternals): void {
+	const mount = state().mount;
+	if (!mount || mount.tui !== tui) return;
+	mount.frameRoot = root;
+	followHost();
+	const { rects } = mount;
+	rects.clear();
+	const collect = (box: LayoutBoxInternals) => {
+		rects.set(box.component, box.rect);
+		for (const child of box.children) collect(child);
+	};
+	collect(root);
+	mount.separators = separatorRects(rects);
+	const tree = state().tree;
+	// The dock windows were hidden or shown since the last frame: the next frame lays the tree out
+	// again, and the panes learn the rows they now have.
+	const hiding = dockHidden(mount);
+	if (hiding !== mount.hiding) {
+		mount.hiding = hiding;
+		mount.tui.requestRender();
+	}
+	// A prompt the user needs while no window shows it goes below the tree, which is another root.
+	if (tree !== undefined && promptBelow(mount) !== mount.below) mount.tui.setLayoutRoot(mount.root);
+	// A split built before a frame measured it evens out now, a pane learns its window's height
+	// and a separator the cells it now has: either way the next frame draws it.
+	if (settle() || settlePanes() || (tree !== undefined && staleSeparators(tree))) mount.tui.requestRender();
+}
+
+/** The host whose context the tree last followed; a reload or a new session builds another. */
+let host: ModesApi | undefined;
+
+/**
+ * A new host starts in the session context, whatever the current window shows: `/reload` builds
+ * one, and a new session keeps the windows. The first frame after it puts the context back on the
+ * current window's buffer, which decides it. A key pressed first decides it instead.
+ */
+function followHost(): void {
+	const api = getModes();
+	if (!api || api === host) return;
+	host = api;
+	const context = state().current?.buf.context;
+	if (context === undefined || context === SESSION_CONTEXT) return;
+	if (api.current().context !== SESSION_CONTEXT || api.modeOf(context) === undefined) return;
+	api.focus(context);
+}
+
+/** Where each separator of the tree landed, so a cell knows which of its neighbours is one. */
+function separatorRects(rects: Map<Component, Rect>): SeparatorRect[] {
+	const tree = state().tree;
+	if (tree === undefined) return [];
+	const found: SeparatorRect[] = [];
+	for (const split of splits(tree)) {
+		for (const separator of split.seps ?? []) {
+			const rect = rects.get(separator);
+			if (rect !== undefined) found.push({ ...rect, dir: split.dir });
+		}
+	}
+	return found;
+}
+
+function entriesOf(root: Component): StackEntry[] | undefined {
+	const entries = (root as unknown as Partial<StackInternals>).entries;
+	return Array.isArray(entries) ? entries : undefined;
+}
+
+let warned = false;
+
+function warnOnce(message: string): void {
+	if (warned) return;
+	warned = true;
+	logFailure("warning", "windows", message);
+}

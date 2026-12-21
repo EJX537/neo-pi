@@ -1,0 +1,61 @@
+{
+	"name": "neo-pi",
+	"version": "0.1.0",
+	"license": "MIT",
+	"type": "module",
+	"description": "A modal, neovim-style layer for pi's TUI, and an API other extensions build on. Preserves pi's default behavior.",
+	"keywords": [
+		"pi-package",
+		"pi",
+		"neovim",
+		"vim",
+		"tui"
+	],
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/EJX537/neo-pi.git"
+	},
+	"homepage": "https://github.com/EJX537/neo-pi#readme",
+	"bugs": "https://github.com/EJX537/neo-pi/issues",
+	"files": [
+		"src",
+		"docs",
+		"skills",
+		"neo-pi.schema.json",
+		"CHANGELOG.md"
+	],
+	"piVersions": {
+		"min": "1.8.0",
+		"max": "1.10.0"
+	},
+	"exports": {
+		".": "./src/api/client.ts"
+	},
+	"pi": {
+		"extensions": [
+			"./src/extension/index.ts"
+		],
+		"skills": [
+			"./skills"
+		]
+	},
+	"scripts": {
+		"check": "tsc --noEmit -p tsconfig.json",
+		"test": "node scripts/test.mjs",
+		"check:patches": "node scripts/check-patches.mjs"
+	},
+	"peerDependencies": {
+		"@earendil-works/pi-coding-agent": "*",
+		"@earendil-works/pi-tui": "*",
+		"@earendil-works/pi-ai": "*",
+		"@earendil-works/pi-agent-core": "*"
+	},
+	"devDependencies": {
+		"@earendil-works/pi-coding-agent": "1.10.0",
+		"@earendil-works/pi-tui": "1.10.0",
+		"@earendil-works/pi-ai": "1.10.0",
+		"@earendil-works/pi-agent-core": "1.10.0",
+		"@types/node": "^24",
+		"typescript": "^6"
+	}
+}
