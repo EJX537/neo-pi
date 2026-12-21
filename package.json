@@ -7,8 +7,8 @@
 	"keywords": [
 		"pi-package",
 		"pi",
-		"neovim",
-		"vim",
+		"modal",
+		"keybindings",
 		"tui"
 	],
 	"repository": {
