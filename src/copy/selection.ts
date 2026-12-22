@@ -40,12 +40,12 @@ import {
 	type Unit,
 	undecorated,
 } from "./protocol/index.ts";
+import { childLinesOf, childOutput, childParts } from "../patch/children.ts";
 import { patch } from "../patch/patch.ts";
 import {
 	selectionTargets,
 	tuiRender,
 	tuiSelectionPaint,
-	type ContainerInternals,
 	type LayoutBoxInternals,
 	type SelectionBounds,
 	type SelectionInternals,
@@ -198,9 +198,9 @@ function lineAt(rung: Rung, row: number): number {
 
 /** The rows a wrapper's record holds for `child`: what it drew in the child's own columns. */
 function childRows(wrapper: Component, child: Component): readonly string[] | undefined {
-	const record = (wrapper as Partial<ContainerInternals>).childLines;
+	const record = childLinesOf(wrapper);
 	const index = record ? record.children.indexOf(child) : -1;
-	return index < 0 ? undefined : record?.parts[index];
+	return record === undefined || index < 0 ? undefined : childParts(record)[index];
 }
 
 /** Where the rows of a component go: down into `child`, or no further than the component itself. */
@@ -268,11 +268,14 @@ function offsetPieces(rung: Rung, offset: OffsetMethod, from: number, to: number
  * children's lines (padding, a frame) can't be walked into: its rows end the walk.
  */
 function containerPieces(rung: Rung, from: number, to: number): Piece[] {
-	const record = (rung.component as Partial<ContainerInternals>).childLines;
-	if (!record || record.lines.length !== rung.rendered.length) return [{ from, to }];
+	const record = childLinesOf(rung.component);
+	if (!record) return [{ from, to }];
+	const lines = childOutput(record);
+	if (lines.length !== rung.rendered.length) return [{ from, to }];
+	const parts = childParts(record);
 	// A container draws its children's rows as they are: array identity says so for every row at
 	// once, and only a row that is another line has its escape sequences compared.
-	const unchanged = record.lines === rung.rendered;
+	const unchanged = lines === rung.rendered;
 	const pieces: Piece[] = [];
 	let index = 0;
 	let top = 0;
@@ -280,16 +283,16 @@ function containerPieces(rung: Rung, from: number, to: number): Piece[] {
 	let child = -1;
 	for (let at = from; at <= to; at++) {
 		const line = lineAt(rung, at);
-		if (!unchanged && !sameLine(rung.rendered[line] ?? "", record.lines[line] ?? "")) {
+		if (!unchanged && !sameLine(rung.rendered[line] ?? "", lines[line] ?? "")) {
 			pieces.push({ from: at, to: at });
 			piece = undefined;
 			continue;
 		}
-		while (index < record.parts.length && line >= top + record.parts[index].length) {
-			top += record.parts[index].length;
+		while (index < parts.length && line >= top + parts[index].length) {
+			top += parts[index].length;
 			index += 1;
 		}
-		const drawn = record.parts[index];
+		const drawn = parts[index];
 		if (!drawn || !record.children[index]) {
 			pieces.push({ from: at, to: at });
 			piece = undefined;
@@ -673,7 +676,7 @@ export function contentIsLaidOut(tui: TuiAltScreen, scrollView: object): boolean
 export function contentIsCurrent(tui: TuiAltScreen): boolean {
 	const content = primaryContent(tui);
 	if (!content) return false;
-	const drawn = (content.document as Partial<ContainerInternals>).childLines?.width;
+	const drawn = childLinesOf(content.document)?.width;
 	return drawn === undefined || content.width === undefined || drawn === content.width;
 }
 

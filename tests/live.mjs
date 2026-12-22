@@ -371,6 +371,18 @@ await check("a frame and the exit transcript drawn after the disposer still stri
 	installLive(piScreen); // back on for the rest of the file
 });
 
+await check("the transcript pi prints while the external editor runs strips the markers", async () => {
+	const { TuiMainScreen } = await import(TUI_ENTRY);
+	const terminal = fakeTerminal();
+	// What pi ≥1.11's stopForExternalEditor does: the fullscreen children, drawn once by a main screen.
+	const dump = new TuiMainScreen(terminal, false);
+	dump.addChild(line(() => `x ${track("t15", spinner)} running`));
+	dump.renderNow(true);
+	dump.stop();
+	assert.ok(written(terminal).includes("running"), "the dump drew nothing");
+	assert.ok(!written(terminal).includes("pi-live"), "the dump leaked the marker");
+});
+
 // ── live slots in overlays ──────────────────────────────────────────────────
 
 /** A running agent, as the client reports it. */

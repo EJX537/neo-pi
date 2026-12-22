@@ -11,7 +11,7 @@
 import assert from "node:assert/strict";
 import {  mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { createReporter, jiti, loadExtension, PI, TUI_ENTRY } from "./harness.mjs";
+import { childOutputOf, childRowsOf, createReporter, jiti, loadExtension, PI, TUI_ENTRY } from "./harness.mjs";
 
 const piTui = await import(TUI_ENTRY);
 const agent = await import(`${PI}/@earendil-works/pi-coding-agent/dist/index.js`);
@@ -130,7 +130,7 @@ function screenOf(document, width) {
 function spans(container) {
 	const out = [];
 	let top = 0;
-	for (const part of container.childLines.parts) {
+	for (const part of childRowsOf(container.childLines)) {
 		out.push({ top, height: part.length });
 		top += part.length;
 	}
@@ -321,7 +321,7 @@ function caretPlace(count) {
 	const document = new piTui.Container();
 	for (let index = 0; index < count; index++) document.addChild(reply(`reply ${index}: the exporter keeps the table default when the flag is unset.`));
 	const screen = screenOf(document, COLUMNS);
-	const row = document.childLines.lines.length - 1;
+	const row = childOutputOf(document.childLines).length - 1;
 	const place = textPlaceAt(screen, row, 0);
 	assert.ok(place, "the last row of the transcript holds a place");
 	// Read it once, as the frame before does: the walk caches and the markdown layout are warm then.

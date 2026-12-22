@@ -172,7 +172,18 @@ async function open({ cells = 6, start = "fullscreen", pill = true, focused, ren
 			const top = this.modes.viewport().top;
 			return span === undefined ? [] : Array.from({ length: span.height }, (_, i) => span.top - top + i);
 		},
-		showsCursor: () => editor.layoutText(36).some((line) => line.cursorPos !== undefined),
+		showsCursor: () => {
+			const e = editor;
+			const rows =
+				typeof e.layoutRows === "function"
+					? (() => {
+							const layout = e.getVisualLayout(36);
+							const cursorRow = e.findCurrentVisualLine(layout);
+							return e.layoutRows(layout, 0, layout.rows.length, cursorRow);
+						})()
+					: e.layoutText(36);
+			return rows.some((line) => line.cursorPos !== undefined);
+		},
 		/** End the session and stop the renderer, so no scheduled frame outlives the test. */
 		close() {
 			handlers.get("session_shutdown")({}, ctx);
@@ -336,12 +347,12 @@ await test("a missing scrollToEndIndicator is reported once, and pi keeps workin
 	}
 });
 
-await test("a missing Editor.layoutText is reported, and nothing else breaks", async () => {
-	// An editor pi mounts and draws with, but whose private `layoutText` is gone.
+await test("a missing Editor layout is reported, and nothing else breaks", async () => {
+	// An editor pi mounts and draws with, but whose private prompt layout is gone.
 	const bare = { actionHandlers: new Map(), render: () => [""], invalidate() {} };
 	const s = await open({ cells: 3, focused: bare });
 	try {
-		assert.equal(s.notes.filter((note) => note.includes("layoutText")).length, 1, `reported once: ${JSON.stringify(s.notes)}`);
+		assert.equal(s.notes.filter((note) => note.includes("no prompt layout")).length, 1, `reported once: ${JSON.stringify(s.notes)}`);
 		s.press("k");
 		assert.equal(s.modes.target(), s.cells[1], "keys still reach the session");
 	} finally {

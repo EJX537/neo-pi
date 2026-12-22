@@ -231,16 +231,30 @@ function sourceText(token: Token, wide: readonly string[]): Source {
 				continue;
 			}
 			const char = line[i];
+			let printed = 0;
 			for (;;) {
 				if (j >= raw.length || raw[j] === char || raw[j] === "\n") break;
-				// A link's destination: skip it whole.
 				if (raw.startsWith("](", j)) {
 					const close = raw.indexOf(")", j + 2);
+					// pi prints ` (target)` after a link it cannot make clickable, and after every link with
+					// `markdown.showLinkUrls`: it lines up with `](target)` character for character.
+					if (close >= 0 && line.startsWith(` (${raw.slice(j + 2, close)})`, i)) {
+						printed = close + 1 - j;
+						break;
+					}
+					// A destination pi does not print: skip it whole.
 					j = close < 0 ? j + 2 : close + 1;
 					continue;
 				}
 				if (!SYNTAX.test(raw[j])) break;
 				j++;
+			}
+			// The printed target's raw characters stay syntax, so a word selection still widens over them.
+			if (printed > 0) {
+				for (let k = 0; k < printed; k++) map.push(j + k);
+				j += printed;
+				i += printed - 1;
+				continue;
 			}
 			map.push(j);
 			if (j < raw.length && raw[j] === char) {

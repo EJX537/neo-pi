@@ -120,7 +120,8 @@ if (!neo.defaults.isCell(cell)) return;                 // not one of pi's trans
 The classes are `UserMessageComponent`, `AssistantMessageComponent`,
 `ToolExecutionComponent`, `BashExecutionComponent`, `CustomMessageComponent`,
 `SkillInvocationMessageComponent`, `BranchSummaryMessageComponent` and
-`CompactionSummaryMessageComponent`. An assistant message counts as its blocks only with
+`CompactionSummaryMessageComponent`, and pi's unexported `CompactedHistoryNoticeComponent`
+(matched by class name). An assistant message counts as its blocks only with
 two or more that drew a row, and a `MouseRegion` wrapper around a block is unwrapped
 first. `../session-tree/src/extension/entry-keys.ts` uses both to map a cell to an entry.
 
@@ -380,6 +381,8 @@ the in-place writes. The layer stays and keeps stripping markers. Without it
 `live()` returns plain text, and no markers reach the terminal. The layer sits on
 `applyLineResets` (`src/live/layer.ts`): it strips the markers, records where each slot
 landed, and lets a timer write each slot's text straight to the terminal without a render.
+A second layer on `prepareTextLine` strips markers from the lines a main screen writes, such as
+the transcript pi prints while the external editor runs.
 
 | Rule | Why |
 | --- | --- |

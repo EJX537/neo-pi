@@ -378,6 +378,7 @@ Object.assign(piMode, {
 			settingsManager: {
 				getCodeBlockIndent: () => settings.codeBlockIndent,
 				getMermaidRenderingMode: () => settings.mermaid,
+				getShowLinkUrls: () => false,
 				getNotices: () => ({ cacheMisses: false, cacheWarming: false, compactionCosts: false }),
 				getShowImages: () => false,
 				getImageWidthCells: () => 60,

@@ -112,6 +112,23 @@ export async function loadExtension(path) {
 	return factory;
 }
 
+/**
+ * A container's `childLines` shape across pi-tui versions: ≤1.10 keeps each child's rows in
+ * `parts` and the joined output in `lines`; 1.11 keeps `entries` and joins through `joinLines()`.
+ */
+export function childRowsOf(record) {
+	if (!record) return [];
+	if (record.parts !== undefined) return record.parts;
+	const output = (nested) => (nested.lines !== undefined ? nested.lines : (nested.joinLines?.() ?? []));
+	return (record.entries ?? []).map((entry) => (entry.kind === "lines" ? entry.lines : output(entry.childLines)));
+}
+
+export function childOutputOf(record) {
+	if (!record) return [];
+	if (record.lines !== undefined) return record.lines;
+	return record.joinLines?.() ?? [];
+}
+
 /** PI_TEST_VERBOSE=1 shows the whole assertion diff instead of its first lines. */
 const FAILURE_LINES = process.env.PI_TEST_VERBOSE ? Infinity : 3;
 

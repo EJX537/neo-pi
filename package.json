@@ -1,6 +1,6 @@
 {
 	"name": "neo-pi",
-	"version": "0.1.0",
+	"version": "0.1.1",
 	"license": "MIT",
 	"type": "module",
 	"description": "A modal, neovim-style layer for pi's TUI, and an API other extensions build on. Preserves pi's default behavior.",
@@ -26,7 +26,7 @@
 	],
 	"piVersions": {
 		"min": "1.8.0",
-		"max": "1.10.0"
+		"max": "1.11.0"
 	},
 	"exports": {
 		".": "./src/api/client.ts"
@@ -51,10 +51,10 @@
 		"@earendil-works/pi-agent-core": "*"
 	},
 	"devDependencies": {
-		"@earendil-works/pi-coding-agent": "1.10.0",
-		"@earendil-works/pi-tui": "1.10.0",
-		"@earendil-works/pi-ai": "1.10.0",
-		"@earendil-works/pi-agent-core": "1.10.0",
+		"@earendil-works/pi-coding-agent": "1.11.0",
+		"@earendil-works/pi-tui": "1.11.0",
+		"@earendil-works/pi-ai": "1.11.0",
+		"@earendil-works/pi-agent-core": "1.11.0",
 		"@types/node": "^24",
 		"typescript": "^6"
 	}

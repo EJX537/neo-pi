@@ -39,7 +39,7 @@ When a change would break this rule, it does not go into neo-pi.
 ```sh
 pi install npm:neo-pi
 # or from git, pinned to a release tag
-pi install git:github.com/EJX537/neo-pi@v0.1.0
+pi install git:github.com/EJX537/neo-pi@v0.1.1
 ```
 
 neo-pi needs pi's fullscreen mode: set `"tuiMode": "fullscreen"` in pi's `settings.json`.
@@ -72,7 +72,7 @@ after a consumer: registrations queue until it installs. Read a member per call,
 | Reload holds | `holdReload` refuses a `/reload` while the background work behind a hold runs; `activeHolds` lists them, with the callback that ends that work |
 | Notices | `neo.notify` shows ephemeral messages over a covering layout, as a non-capturing float or a `msg` window; the history pager opens with `g<` or `/neo-pi messages` |
 
-neo-pi is at 0.1.0, and any release may break the api. See "Unstable areas" in
+neo-pi is at 0.1.1, and any release may break the api. See "Unstable areas" in
 [`docs/architecture.md`](docs/architecture.md).
 
 ## Configure

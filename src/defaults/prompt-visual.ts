@@ -3,14 +3,15 @@
  * ends included, as in vim. Motions are the normal-mode ones; `y` copies, `d`/`x` delete, `c`
  * deletes and starts inserting.
  *
- * The range is drawn by wrapping the editor's `layoutText` while it is active: each layout row
- * maps to an entry of pi-tui's visual line map (same wrapping), and the selected part of the row
- * gets a background. pi's editor and input-enhanced's frame both draw from `layoutText`.
+ * The range is drawn by wrapping the editor's layout while it is active: each layout row maps to
+ * pi-tui's visual line map (same wrapping), and the selected part of the row gets a background.
+ * pi's editor and input-enhanced's frame both draw from that layout.
  */
 
 import type { Editor } from "@earendil-works/pi-tui";
-import type { EditorInternals, LayoutLine } from "./editor.ts";
+import type { EditorInternals } from "./editor.ts";
 import { sharedState } from "../core/global.ts";
+import { wrapEditorLayout } from "../host/editor-layout.ts";
 
 interface Point {
 	line: number;
@@ -89,18 +90,9 @@ function endPromptFlash(): void {
 
 /** Wrap the editor's layout so the part of each row inside `selected()` is drawn on `background`. */
 function highlight(editor: Editor, background: string, selected: () => { start: Point; end: Point } | undefined): () => void {
-	const e = internals(editor);
-	const layout = e.layoutText;
-	const lineMap = e.buildVisualLineMap;
-	if (typeof layout !== "function" || typeof lineMap !== "function") return () => {};
-	const own = Object.hasOwn(e, "layoutText");
-	let active = true;
-	const wrapped = function (this: EditorInternals, width: number): LayoutLine[] {
-		const rows = layout.call(this, width);
-		if (!active) return rows;
+	const stop = wrapEditorLayout(editor, (rows, map) => {
 		const range = selected();
-		const map = lineMap.call(this, width);
-		if (!range || map.length !== rows.length) return rows;
+		if (!range || !map || map.length !== rows.length) return rows;
 		return rows.map((row, index) => {
 			const { logicalLine, startCol, length } = map[index];
 			const from = logicalLine === range.start.line ? range.start.col : logicalLine > range.start.line ? 0 : Number.POSITIVE_INFINITY;
@@ -127,15 +119,8 @@ function highlight(editor: Editor, background: string, selected: () => { start: 
 			text += row.text.slice(end);
 			return { ...row, text, cursorPos };
 		});
-	};
-	e.layoutText = wrapped;
-	return () => {
-		// Another wrapper (the one-cursor gate) may sit on top and keep calling this one: pass through.
-		active = false;
-		if (e.layoutText !== wrapped) return;
-		if (own) e.layoutText = layout;
-		else delete e.layoutText;
-	};
+	});
+	return stop ?? (() => {});
 }
 
 /** The selected range as [start, end) in logical positions, or undefined without a selection. */

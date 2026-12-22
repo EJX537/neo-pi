@@ -12,10 +12,10 @@
  * `ctx.ui.setStatus()` come from pi's footer data: the branch sits on the top
  * border, the statuses on the bottom border.
  *
- * The row content is produced by the inherited `layoutText()` so paste markers,
- * grapheme clusters and word wrapping behave exactly like the stock editor. The
- * viewport (scrolling for tall inputs) mirrors the stock editor as well, since
- * we bypass `super.render()` entirely.
+ * The row content comes from the inherited layout so paste markers, grapheme
+ * clusters and word wrapping behave exactly like the stock editor. The viewport
+ * (scrolling for tall inputs) mirrors the stock editor as well, since we bypass
+ * `super.render()` entirely.
  *
  * Every colour is read from the active theme (accent, text, dim, thinking*,
  * success/warning/error, syntax*), including the animation targets, so the frame
@@ -109,6 +109,18 @@ interface LayoutLine {
 	cursorPos?: number;
 }
 
+/** One visual row of pi-tui 1.11's editor layout. */
+interface VisualRow {
+	logicalLine: number;
+	startCol: number;
+	length: number;
+	text: string;
+}
+
+interface VisualLayout {
+	rows: readonly VisualRow[];
+}
+
 /**
  * Members of the base Editor that are `private` for TypeScript but are ordinary
  * runtime properties. Reaching them is what makes a from-scratch render possible.
@@ -117,7 +129,13 @@ interface EditorInternals {
 	tui: TUI;
 	lastWidth: number;
 	scrollOffset: number;
-	layoutText(contentWidth: number): LayoutLine[];
+	state?: { cursorLine: number; cursorCol: number };
+	/** pi-tui ≤1.10. */
+	layoutText?(contentWidth: number): LayoutLine[];
+	/** pi-tui 1.11. */
+	getVisualLayout?(width: number): VisualLayout;
+	layoutRows?(layout: VisualLayout, start: number, end: number, cursorRow: number): LayoutLine[];
+	findCurrentVisualLine?(layout: VisualLayout): number;
 	segment(text: string, mode: "grapheme" | "word"): Iterable<{ segment: string }>;
 	autocompleteState: unknown;
 	autocompleteList?: { render(width: number): string[] };
@@ -475,8 +493,7 @@ export class FramedEditor extends CustomEditor {
 		const layoutWidth = Math.max(1, contentWidth - 1);
 		this.internals.lastWidth = layoutWidth;
 
-		const layoutLines = this.internals.layoutText(layoutWidth);
-		const visible = this.applyViewport(layoutLines);
+		const { visible, hiddenBelow } = this.layoutViewport(layoutWidth);
 
 		const out: string[] = [];
 
@@ -528,7 +545,6 @@ export class FramedEditor extends CustomEditor {
 		// ── bottom border ──
 		// The statuses other extensions publish have no row of their own, so they
 		// share this border: scroll indicator first, then one segment per status.
-		const hiddenBelow = layoutLines.length - (this.internals.scrollOffset + visible.length);
 		const bottomLeftSegments: string[] = [];
 		if (hiddenBelow > 0) bottomLeftSegments.push(theme.fg("dim", `↓${hiddenBelow}`));
 		bottomLeftSegments.push(...this.statusSegments(theme));
@@ -545,8 +561,8 @@ export class FramedEditor extends CustomEditor {
 		return out;
 	}
 
-	/** Clamp `scrollOffset` so the cursor stays visible, then slice the window. */
-	private applyViewport(layoutLines: LayoutLine[]): LayoutLine[] {
+	/** The visible rows and how many lie below them, scrolling to keep the cursor in view. */
+	private layoutViewport(layoutWidth: number): { visible: LayoutLine[]; hiddenBelow: number } {
 		let rows = VIEWPORT_MIN_LINES;
 		try {
 			rows = Math.max(VIEWPORT_MIN_LINES, Math.floor(this.internals.tui.terminal.rows * VIEWPORT_RATIO));
@@ -554,17 +570,40 @@ export class FramedEditor extends CustomEditor {
 			/* terminal size unavailable */
 		}
 
-		const cursorLine = Math.max(
-			0,
-			layoutLines.findIndex((line) => line.hasCursor),
+		if (typeof this.internals.layoutRows === "function" && typeof this.internals.getVisualLayout === "function") {
+			const layout = this.internals.getVisualLayout(layoutWidth);
+			const cursorLine = this.cursorRow(layout);
+			const offset = this.clampScroll(cursorLine, layout.rows.length, rows);
+			const visible = this.internals.layoutRows(layout, offset, offset + rows, cursorLine);
+			return { visible, hiddenBelow: Math.max(0, layout.rows.length - (offset + visible.length)) };
+		}
+
+		const layoutLines = this.internals.layoutText ? this.internals.layoutText(layoutWidth) : [];
+		const cursorLine = Math.max(0, layoutLines.findIndex((line) => line.hasCursor));
+		const offset = this.clampScroll(cursorLine, layoutLines.length, rows);
+		const visible = layoutLines.slice(offset, offset + rows);
+		return { visible, hiddenBelow: layoutLines.length - (offset + visible.length) };
+	}
+
+	private cursorRow(layout: VisualLayout): number {
+		const found = this.internals.findCurrentVisualLine?.(layout);
+		if (found !== undefined) return Math.max(0, found);
+		const state = this.internals.state;
+		if (!state) return 0;
+		let row = layout.rows.findLastIndex(
+			(r) => r.logicalLine === state.cursorLine && state.cursorCol >= r.startCol && state.cursorCol <= r.startCol + r.length,
 		);
+		if (row < 0) row = layout.rows.findLastIndex((r) => r.logicalLine === state.cursorLine);
+		return Math.max(0, row);
+	}
+
+	private clampScroll(cursorLine: number, totalRows: number, rows: number): number {
 		let offset = this.internals.scrollOffset;
 		if (cursorLine < offset) offset = cursorLine;
 		else if (cursorLine >= offset + rows) offset = cursorLine - rows + 1;
-		offset = Math.max(0, Math.min(offset, Math.max(0, layoutLines.length - rows)));
+		offset = Math.max(0, Math.min(offset, Math.max(0, totalRows - rows)));
 		this.internals.scrollOffset = offset;
-
-		return layoutLines.slice(offset, offset + rows);
+		return offset;
 	}
 
 	/** Returns the row text (with the cursor drawn) and its visible width. */

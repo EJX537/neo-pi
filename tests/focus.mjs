@@ -409,6 +409,47 @@ test("a trailing status line (the notice after /reload) is a cell too", () => {
 	frame();
 });
 
+test("a consumed key that asks for a content frame gets pi's immediate render, as a key the editor takes does", () => {
+	const calls = [];
+	tui.requestImmediateRender = () => calls.push("immediate");
+	try {
+		press("G");
+		press("G");
+		calls.length = 0;
+		// Standing in for pi's throttle: the frame a binding requests is still pending when the listener returns.
+		tui.renderRequested = false;
+		assert.deepEqual(listener("k"), { consume: true });
+		assert.ok(tui.renderRequested && tui.contentChanged, "k asked for a content frame");
+		assert.deepEqual(calls, ["immediate"], "the pending frame was promoted");
+
+		calls.length = 0;
+		tui.renderRequested = false;
+		tui.contentChanged = false;
+		assert.deepEqual(listener("\x05"), { consume: true }, "ctrl+e scrolls the view");
+		assert.deepEqual(calls, [], "a key that asked for no content frame renders nothing more");
+	} finally {
+		delete tui.requestImmediateRender;
+		tui.renderRequested = false;
+		frame();
+	}
+});
+
+// pi ≥1.11 puts this unexported Box above a live-compacted chat; older pi has no such file.
+const compactedNotice = await import(`${PI}/@earendil-works/pi-coding-agent/dist/modes/interactive/components/compacted-history-notice.js`).catch(() => undefined);
+test("pi's compacted-history notice is one cell, not one per text row", () => {
+	if (!compactedNotice) return;
+	const notice = new compactedNotice.CompactedHistoryNoticeComponent(48000);
+	chat.addChild(notice);
+	tui.requestRender(true);
+	frame();
+	const listed = modes.focusables();
+	assert.ok(listed.includes(notice), "the notice is a cell");
+	assert.ok(!listed.some((c) => c !== notice && notice.children.includes(c)), "its rows are not cells of their own");
+	chat.removeChild(notice);
+	tui.requestRender(true);
+	frame();
+});
+
 test("V selects cells: it anchors at the cursor, j/k extend the range, every cell in it is tinted", () => {
 	modes.setPath([cells[1]]);
 	press("V");
@@ -653,6 +694,62 @@ await checkAsync("y copies in every visual mode: message text, session cells, pr
 	modes.focus("session");
 });
 
+await checkAsync("leaving the prompt closes pi's autocomplete menu, even one whose request is still running", async () => {
+	const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+	const theme = editor.theme;
+	const provider = editor.autocompleteProvider;
+	const submitted = [];
+	const onSubmit = editor.onSubmit;
+	editor.theme = themeModule.getEditorTheme();
+	editor.onSubmit = (text) => submitted.push(text);
+	// Two items for any word, after a delay: the menu opens, and a request can outlive a key.
+	editor.setAutocompleteProvider({
+		async getSuggestions(lines, line, col) {
+			await sleep(40);
+			const word = /(\w+)$/.exec(lines[line].slice(0, col));
+			return word ? { items: [{ value: "alphabet", label: "alphabet" }, { value: "alpine", label: "alpine" }], prefix: word[1] } : null;
+		},
+		applyCompletion: (lines, line, col, item, prefix) => {
+			const next = [...lines];
+			next[line] = lines[line].slice(0, col - prefix.length) + item.value + lines[line].slice(col);
+			return { lines: next, cursorLine: line, cursorCol: col - prefix.length + item.value.length };
+		},
+	});
+	// Through pi's input path: neo-pi's listener first, then the editor for what it leaves.
+	const key = (data) => {
+		if (listener(data)?.consume) return frame();
+		editor.handleInput(data);
+		return frame();
+	};
+	try {
+		modes.focus("input", "insert");
+		editor.setText("go al");
+		key("\t");
+		await sleep(80);
+		assert.ok(editor.isShowingAutocomplete(), "the menu opened");
+		key("\x1b");
+		assert.ok(!editor.isShowingAutocomplete(), "escape closes the menu first, as in pi");
+		assert.equal(modes.current().context, "input");
+
+		key("\t");
+		key("\x1b"); // no menu yet: escape leaves the prompt while the request runs
+		assert.equal(modes.current().context, "session");
+		await sleep(80);
+		assert.ok(!editor.isShowingAutocomplete(), "a late answer opened the menu over the session");
+
+		key("i");
+		key("\r");
+		assert.deepEqual(submitted, ["go al"], "enter in the prompt submits, not a stale menu");
+	} finally {
+		editor.cancelAutocomplete();
+		editor.autocompleteProvider = provider;
+		editor.theme = theme;
+		editor.onSubmit = onSubmit;
+		editor.setText("");
+		modes.focus("session");
+		frame();
+	}
+});
 
 test("one cursor: the prompt shows its cursor only while the input context is current", () => {
 	const editorRows = () => frame().filter((line) => piTui.stripTerminalSequences(line).includes("draft text"));
@@ -685,7 +782,8 @@ await checkAsync("the cursor gate and the prompt highlight stack on the editor a
 	const cursorMark = "\x1b_pi:fc\x07";
 	assert.ok(!rows.includes(cursorMark), "the gate still hides the cursor");
 	ungate();
-	assert.equal(Object.hasOwn(probe, "layoutText"), true, "the stale highlight wrapper is still installed, inert");
+	const layoutKey = "layoutText" in probe ? "layoutText" : "layoutRows";
+	assert.equal(Object.hasOwn(probe, layoutKey), true, "the stale highlight wrapper is still installed, inert");
 	assert.ok(probe.render(20).join("\n").includes(cursorMark), "with both gone the cursor is back");
 });
 

@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.1.1
+
+- **pi 1.11.0.** `piVersions.max` is 1.11.0, and the dev dependencies pin 1.11.0. pi-tui 1.11
+  keeps a container's `childLines` as entries joined on demand, and draws the editor through
+  `getVisualLayout` and `layoutRows`. `src/patch/children.ts` and `src/host/editor-layout.ts`
+  read both shapes, so 1.8.0 to 1.10.0 still work. No api change.
+- **Keys render at once again.** pi-tui 1.11 spaces content frames by their cost, up to 100 ms,
+  and only input that reaches the focused component skips the wait. A key neo-pi consumes now
+  promotes the content frame it asked for (`src/host/immediate.ts`). With 50 ms frames and
+  keys 30 ms apart, 1.11 drew 11 frames for 30 keys (p90 84 ms); now 30 (p90 12 ms).
+- **pi's compacted-history notice is one cell.** pi 1.11's unexported
+  `CompactedHistoryNoticeComponent` is matched by class name, so `j`/`k` no longer stop on each
+  of its text rows. `isCell` answers true for it.
+- **Source-mode copy keeps links.** pi 1.11 prints ` (target)` after a link it cannot open, and
+  after every link with `markdown.showLinkUrls`. `copyMarkdown: "source"` copied such a paragraph
+  as drawn; it now lines the printed target up with `](target)` and copies `[text](target)`.
+- **No live markers in the external editor's transcript.** pi 1.11 prints the transcript through
+  a fresh `TuiMainScreen` while the external editor runs, past `applyLineResets`. The live layer
+  now also strips its markers in `prepareTextLine` (new patch target `TuiBase.prepareTextLine`).
+- **Leaving the prompt closes pi's autocomplete menu.** A menu open when escape took the keys to
+  the session, or one whose request answered after that, stayed drawn with its keys going to the
+  session; in pi 1.11 enter on it is then used up without sending. The host now calls the
+  editor's `cancelAutocomplete` when the prompt loses its cursor (`src/host/autocomplete.ts`).
+
 ## 0.1.0
 
 The first release.

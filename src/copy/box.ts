@@ -7,23 +7,25 @@
  * stays unpatched.
  */
 
-import type { Box, Component } from "@earendil-works/pi-tui";
+import type { Box } from "@earendil-works/pi-tui";
+import { type ChildLinesRecord, childHeight, childParts } from "../patch/children.ts";
 import type { RowOffset } from "./protocol/index.ts";
 
 /** The `Box` state the offset reads. pi-tui keeps it private, as it keeps a container's `childLines`. */
 interface BoxState {
 	paddingX: number;
 	paddingY: number;
-	childLines?: { children: readonly Component[]; parts: ReadonlyArray<readonly string[]>; lines: readonly string[] };
+	childLines?: ChildLinesRecord;
 }
 
 export function boxOffset(this: Box, line: number): RowOffset | undefined {
 	const { paddingX, paddingY, childLines } = this as unknown as BoxState;
 	const row = line - paddingY;
-	if (!childLines || row < 0 || row >= childLines.lines.length) return undefined;
+	if (!childLines || row < 0 || row >= childHeight(childLines)) return undefined;
+	const parts = childParts(childLines);
 	let top = 0;
 	for (let index = 0; index < childLines.children.length; index++) {
-		const part = childLines.parts[index];
+		const part = parts[index];
 		if (row < top + part.length) return { child: childLines.children[index], row: row - top, left: paddingX };
 		top += part.length;
 	}

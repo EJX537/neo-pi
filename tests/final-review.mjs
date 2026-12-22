@@ -9,7 +9,7 @@ import assert from "node:assert/strict";
 import {  mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createReporter, jiti, loadExtension, PI, src, TUI_ENTRY } from "./harness.mjs";
+import { childOutputOf, createReporter, jiti, loadExtension, PI, src, TUI_ENTRY } from "./harness.mjs";
 
 const piTui = await import(TUI_ENTRY);
 const agent = await import(`${PI}/@earendil-works/pi-coding-agent/dist/index.js`);
@@ -147,13 +147,15 @@ await checkAsync("a hidden thinking block rebuilt with the same rows is the bloc
 	frame();
 	const before = modes.focusables(undefined, "session").slice();
 	assert.equal(before.length, 2, "the reply is two blocks");
-	const rows = message.childLines;
-	// What pi does at the end of a turn: the same content, built again.
+	// What pi does at the end of a turn: the same content, built again. pi-tui ≤1.10 kept the
+	// message's rows record here, which was the cached-cell-list hazard; 1.11 rebuilds the record
+	// because a block inside it is new. Either way the list must name only the cells now drawn.
 	message.updateContent({ role: "assistant", content, stopReason: "endTurn" }, false);
 	tui.requestRender(true);
 	frame();
-	assert.equal(message.childLines, rows, "pi kept the message's rows, which is the case under test");
-	for (const cell of modes.focusables(undefined, "session")) {
+	const after = modes.focusables(undefined, "session");
+	assert.equal(after.length, 2, "the rebuilt reply is two blocks");
+	for (const cell of after) {
 		assert.ok(modes.contentSpan(cell), `a cell the list names is no longer drawn: ${cell.constructor.name}`);
 	}
 });
@@ -177,7 +179,7 @@ await checkAsync("a live slot scrolled out of view does not walk the transcript 
 	tui.requestRender(true);
 	frame();
 	frame();
-	assert.ok(doc.childLines.lines.length > 1000, "the slot is far out of view");
+	assert.ok(childOutputOf(doc.childLines).length > 1000, "the slot is far out of view");
 	// Count the rows tested for a live marker: a frame tests the screen's 40, a scan of the cached
 	// rows tests every row of the transcript.
 	const MARK = "\x1b_pi-live";

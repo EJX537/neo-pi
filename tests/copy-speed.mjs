@@ -10,7 +10,7 @@ import assert from "node:assert/strict";
 import {  mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { consumer, createReporter, jiti, PI, src, suiteNeedsConsumers, TUI_ENTRY } from "./harness.mjs";
+import { childRowsOf, consumer, createReporter, jiti, PI, src, suiteNeedsConsumers, TUI_ENTRY } from "./harness.mjs";
 suiteNeedsConsumers("neo-pi copy speed");
 
 const piTui = await import(TUI_ENTRY);
@@ -103,7 +103,7 @@ function screenOf(document, width) {
 function spans(document) {
 	const rows = [];
 	let top = 0;
-	for (const part of document.childLines.parts) {
+	for (const part of childRowsOf(document.childLines)) {
 		rows.push({ top, height: part.length });
 		top += part.length;
 	}

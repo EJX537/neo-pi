@@ -19,6 +19,7 @@ import type { Component, TuiAltScreen } from "@earendil-works/pi-tui";
 import { patch } from "../patch/patch.ts";
 import { tuiSearchHighlights, type LayoutBoxInternals } from "../patch/targets.ts";
 import { type Color, colorToOklch, oklchColor, rgbColor } from "@earendil-works/pi-tui";
+import { childHeight } from "../patch/children.ts";
 import { childLinesOf, indexSpans, layoutRootOf, linesWithin, locate, locateAll, paint, plainText, type Span } from "./locate.ts";
 import { Tint } from "./tint.ts";
 import { focusProviders, type PiHost } from "./surfaces.ts";
@@ -385,7 +386,8 @@ function findScrollBox(box: LayoutBoxInternals, scrollView: object): LayoutBoxIn
 
 /** The content height of a container, from its last render. */
 function spanEnd(container: Component): number | undefined {
-	return childLinesOf(container)?.parts.reduce((sum, part) => sum + part.length, 0);
+	const record = childLinesOf(container);
+	return record === undefined ? undefined : childHeight(record);
 }
 
 /** A stand-in for the terminal's background: a theme's message background, a step toward the page. */

@@ -40,6 +40,20 @@ const CELL_CLASSES: (abstract new (...args: never[]) => Component)[] = [
 ];
 
 /**
+ * Transcript classes pi does not export, matched by constructor name up the prototype chain.
+ * `CompactedHistoryNoticeComponent` (pi ≥1.11) is a `Box` above a live-compacted chat: without
+ * this, each of its text rows would be a cell of its own.
+ */
+const UNEXPORTED_CELL_NAMES = new Set(["CompactedHistoryNoticeComponent"]);
+
+function isUnexportedCell(component: Component): boolean {
+	for (let proto = Object.getPrototypeOf(component); proto !== null; proto = Object.getPrototypeOf(proto)) {
+		if (UNEXPORTED_CELL_NAMES.has((proto as { constructor?: { name?: string } }).constructor?.name ?? "")) return true;
+	}
+	return false;
+}
+
+/**
  * Whether a component's class is a cell, and whether it is chrome. Asked once per class: a frame
  * tests every component of the transcript, and the instanceof scan was most of neo-pi's own time.
  */
@@ -50,7 +64,7 @@ function kindOf(component: Component): { cell: boolean; chrome: boolean } {
 	let kind = KINDS.get(ctor);
 	if (kind === undefined) {
 		kind = {
-			cell: CELL_CLASSES.some((cls) => component instanceof cls),
+			cell: CELL_CLASSES.some((cls) => component instanceof cls) || isUnexportedCell(component),
 			chrome: component instanceof Spacer || component instanceof DynamicBorder,
 		};
 		KINDS.set(ctor, kind);

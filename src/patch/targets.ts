@@ -19,6 +19,7 @@ import {
 } from "@earendil-works/pi-coding-agent";
 import type { Component, Container, MarkdownTheme, StackEntry, TUI, TuiMouseEvent, TuiMouseEventResult } from "@earendil-works/pi-tui";
 import { TuiAltScreen } from "@earendil-works/pi-tui";
+import type { ChildLinesRecord } from "./children.ts";
 import { type Target, target } from "./patch.ts";
 
 // ── pi-coding-agent ──────────────────────────────────────────────────────────
@@ -353,6 +354,17 @@ export const tuiApplyLineResets = target<LineResetsInternals, [lines: string[]],
 });
 
 /**
+ * Readies one text line for the terminal. Every line a `TuiMainScreen` writes passes through it,
+ * among them the transcript pi prints while the external editor runs; `neo-pi.live` strips its
+ * markers there too, since that output skips `applyLineResets`.
+ */
+export const tuiPrepareTextLine = target<unknown, [line: string], string>({
+	id: "TuiBase.prepareTextLine",
+	host: tuiBase,
+	key: "prepareTextLine",
+});
+
+/**
  * Runs on every renderer pi builds, and again after a suspend or the external editor.
  * `neo-pi.renderer` starts the modal-keys host on the first fullscreen one and moves the
  * jump-to-latest label onto each new one.
@@ -392,10 +404,11 @@ export interface LayoutBoxInternals {
 
 /**
  * A `Container`'s private record of its last render, which `neo-pi.copy` walks to find the
- * component behind a content row. `lines` is `parts` joined in order, drawn at `width`.
+ * component behind a content row. pi-tui ≤1.10 keeps each child's rows in `parts` and the joined
+ * output in `lines`; 1.11 keeps entries and joins through `joinLines()`.
  */
 export interface ContainerInternals {
-	childLines?: { width: number; children: readonly Component[]; parts: readonly (readonly string[])[]; lines: readonly string[] };
+	childLines?: ChildLinesRecord;
 }
 
 /**
@@ -610,6 +623,7 @@ export const staticTargets: Target<any, any, any>[] = [
 	layoutMouseDispatch,
 	sgrMouseParse,
 	tuiApplyLineResets,
+	tuiPrepareTextLine,
 	tuiStart,
 	tuiSetLayoutRoot,
 	tuiSearchHighlights,

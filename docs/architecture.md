@@ -72,7 +72,7 @@ extension on its own still has the api a real process would have.
 
 ## Unstable areas
 
-neo-pi is at 0.1.0, and any release may break the api. These areas are unstable:
+neo-pi is at 0.1.1, and any release may break the api. These areas are unstable:
 
 - **`windows`** and its types (`Buf`, `LineBuf`, `ComponentBuf`, `Win`, `OpenConfig`,
   `FloatConfig`, `Layout`): the buffer types, the float options and the built-in buffers.
@@ -164,7 +164,7 @@ One row per directory. Main files are the ones a change usually starts from.
 | `defaults/` | pi's native set, registered through the api like any extension | `index.ts` (`registerDefaults`), `cells.ts` (`SESSION`), `message.ts` (`MESSAGE`), `visual.ts`, `prompt.ts`, `prompt-visual.ts`, `viewport.ts`, `pickers.ts` (`TREE`, `RESUME`, `PICKER`), `help-menu.ts`, `ids.ts` (`NORMAL`, `INSERT`, `VISUAL`, `INPUT`), `editor.ts` (`EditorInternals`) |
 | `display/` | The two things neo-pi adds to pi's own drawing, and their switches | `fallback-title.ts`, `thinking-label.ts`, `settings.ts` (`displaySettings`, `readDisplay`), `index.ts` (`installDisplay`) |
 | `extension/` | The factory pi loads: checks that one copy runs and that pi is in the verified range, installs everything, runs the session, and tears it down | `index.ts`, `guard.ts` (`claimInstance`, `releaseInstance`), `pi-version.ts` (`takePiVersionWarning`, `piVersionWarning`) |
-| `host/` | Runs the core against pi's input, focus and UI, and loads the config files | `host.ts` (`Host`), `surfaces.ts` (`registerSurface`, `subscribe`), `focus.ts` (`Focus`), `indicator.ts` (`showIndicator`, `claimIndicator`, `formatMode`), `hint.ts`, `keys.ts`, `jump-hint.ts`, `locate.ts`, `tint.ts`, `editor-cursor.ts`, `renderer.ts` (`onRendererStart`), `user-config.ts` (`loadUserConfig`, `loadDisplaySettings`), `code-config.ts` (`loadCodeConfig`, `Config`) |
+| `host/` | Runs the core against pi's input, focus and UI, and loads the config files | `host.ts` (`Host`), `surfaces.ts` (`registerSurface`, `subscribe`), `focus.ts` (`Focus`), `indicator.ts` (`showIndicator`, `claimIndicator`, `formatMode`), `hint.ts`, `keys.ts`, `jump-hint.ts`, `locate.ts`, `tint.ts`, `editor-cursor.ts`, `editor-layout.ts` (`wrapEditorLayout`), `immediate.ts` (`renderConsumedKey`), `autocomplete.ts` (`closeAutocomplete`), `renderer.ts` (`onRendererStart`), `user-config.ts` (`loadUserConfig`, `loadDisplaySettings`), `code-config.ts` (`loadCodeConfig`, `Config`) |
 | `live/` | Animated glyphs, written between frames without a re-render | `index.ts` (`live`, `spinner`, `elapsed`, `dropLive`, `installLive`), `layer.ts`, `state.ts` |
 | `log/` | The one place every failure goes: a ring of entries on `globalThis`, `neo-pi.log` in pi's agent directory, and a notice for the user | `index.ts` (`record`, `capture`, `installLog`, `forgetNotices`, `logEntries`, `describeLog`) |
 | `notices/` | Ephemeral messages over a covering layout: pi transcript layers, `neo.notify`, the float and `msg` window views, the history ring and its pager | `install.ts` (`installNotices`), `source.ts`, `state.ts`, `config.ts` (`readMessages`), `notify.ts` (`notify`), `render.ts`, `float.ts`, `window.ts`, `pager.ts` (`openPager`, `closePager`), `view.ts` |
@@ -217,6 +217,10 @@ cleans up after itself.
 The host also starts on a later fullscreen renderer: `onRendererStart` reports each renderer
 pi starts. That is how a session that began in regular mode and switched through `/settings`
 gets a host, and how a switched renderer keeps it.
+
+A key the host consumes never reaches the focused component, so pi does not render right after
+it. When the binding left a content frame pending, `renderConsumedKey` (`host/immediate.ts`)
+calls pi's `requestImmediateRender`, so the key does not wait for the throttle.
 
 At `session_shutdown`:
 

@@ -15,10 +15,10 @@
 		// `npm run sync` there rewrites the version; a checkout without that directory falls
 		// back to node_modules.
 		"paths": {
-			"@earendil-works/pi-coding-agent": ["../../install/releases/1.10.0/node_modules/@earendil-works/pi-coding-agent/dist/index.d.ts"],
-			"@earendil-works/pi-agent-core": ["../../install/releases/1.10.0/node_modules/@earendil-works/pi-agent-core/dist/index.d.ts"],
-			"@earendil-works/pi-tui": ["../../install/releases/1.10.0/node_modules/@earendil-works/pi-tui/dist/index.d.ts"],
-			"@earendil-works/pi-ai": ["../../install/releases/1.10.0/node_modules/@earendil-works/pi-ai/dist/compat.d.ts"]
+			"@earendil-works/pi-coding-agent": ["../../install/releases/1.11.0/node_modules/@earendil-works/pi-coding-agent/dist/index.d.ts"],
+			"@earendil-works/pi-agent-core": ["../../install/releases/1.11.0/node_modules/@earendil-works/pi-agent-core/dist/index.d.ts"],
+			"@earendil-works/pi-tui": ["../../install/releases/1.11.0/node_modules/@earendil-works/pi-tui/dist/index.d.ts"],
+			"@earendil-works/pi-ai": ["../../install/releases/1.11.0/node_modules/@earendil-works/pi-ai/dist/compat.d.ts"]
 		}
 	},
 	"include": ["src/**/*.ts"]

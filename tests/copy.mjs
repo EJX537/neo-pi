@@ -591,6 +591,30 @@ await checkAsync("code, Markdown and table blocks copy source text through the s
 	}
 });
 
+await checkAsync("source mode copies a link's Markdown whether or not pi prints its target after it", async () => {
+	const base = (await import(`${PI}/@earendil-works/pi-coding-agent/dist/modes/interactive/theme/theme.js`)).getMarkdownTheme();
+	const dir = mkdtempSync(join(tmpdir(), "neo-pi-copy-links-"));
+	mkdirSync(join(dir, ".pi"));
+	writeFileSync(join(dir, ".pi", "settings.json"), JSON.stringify({ neoPi: { copyMarkdown: "source" } }));
+	const { setCopyCwd } = await jiti.import(new URL("../src/copy/settings.ts", import.meta.url).pathname);
+	const previous = process.cwd();
+	setCopyCwd(dir);
+	process.chdir(dir);
+	try {
+		const source = "see [the file](src/a.ts) and [site](https://x.y/z) end of a line that wraps around here";
+		// pi ≥1.11 prints ` (target)` after a link it cannot open, and after every link with showLinkUrls.
+		for (const theme of [base, { ...base, showLinkUrls: true }]) {
+			const d = drawn(new piTui.Markdown(source, 1, 0, theme), 30);
+			assert.equal(d.select({ row: 0, col: 0 }, { row: d.plain.length - 1, col: 29 }), source, JSON.stringify(d.plain));
+			const row = d.plain.findIndex((line) => line.includes("site"));
+			const col = d.plain[row].indexOf("site");
+			assert.equal(d.select({ row, col }, { row, col: col + 4 }), "[site](https://x.y/z)", "a word selection takes the link's syntax");
+		}
+	} finally {
+		process.chdir(previous);
+	}
+});
+
 await checkAsync("the copy mode comes from neoPi, and cellActions.copyMarkdown still works as a fallback", async () => {
 	const mdTheme = (await import(`${PI}/@earendil-works/pi-coding-agent/dist/modes/interactive/theme/theme.js`)).getMarkdownTheme();
 	const project = mkdtempSync(join(tmpdir(), "neo-pi-copy-legacy-"));

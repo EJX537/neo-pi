@@ -17,7 +17,7 @@ import assert from "node:assert/strict";
 import {  mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { consumer, CONSUMERS, createReporter, jiti, loadExtension, needsConsumers, PI, src, TUI_ENTRY } from "./harness.mjs";
+import { childRowsOf, consumer, CONSUMERS, createReporter, jiti, loadExtension, needsConsumers, PI, src, TUI_ENTRY } from "./harness.mjs";
 
 const piTui = await import(TUI_ENTRY);
 const agent = await import(PI + "/@earendil-works/pi-coding-agent/dist/index.js");
@@ -269,7 +269,7 @@ function fenceCopy(code) {
 	chat.addChild(assistant(FENCE + "ts\n" + code + "\n" + FENCE));
 	tui.requestRender(true);
 	frame();
-	const part = chat.childLines.parts[0];
+	const part = childRowsOf(chat.childLines)[0];
 	return cellText(tui, { top: 0, height: part.length });
 }
 
@@ -280,7 +280,7 @@ function blockCopy(code, spacer = false) {
 	if (spacer) chat.addChild(new piTui.Spacer(1));
 	tui.requestRender(true);
 	frame();
-	return cellText(tui, { top: 0, height: chat.childLines.parts.reduce((sum, part) => sum + part.length, 0) });
+	return cellText(tui, { top: 0, height: childRowsOf(chat.childLines).reduce((sum, part) => sum + part.length, 0) });
 }
 
 await checkAsync("a code block whose first or last source line is empty keeps that line", () => {

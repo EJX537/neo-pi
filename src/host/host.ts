@@ -23,6 +23,8 @@ import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { type Component, type Editor, isKeyRelease, type TuiAltScreen } from "@earendil-works/pi-tui";
 import { type Diagnostic, defaultTimeouts, type Timeouts, type HelpNode, Machine, type Outcome, type Position, registry } from "../core/index.ts";
 import { gateEditorCursor } from "./editor-cursor.ts";
+import { closeAutocomplete } from "./autocomplete.ts";
+import { renderConsumedKey } from "./immediate.ts";
 import { Focus } from "./focus.ts";
 import { Hint } from "./hint.ts";
 import { replaceJumpHint } from "./jump-hint.ts";
@@ -226,7 +228,7 @@ export class Host implements ModesApi {
 		this.ungateCursor?.();
 		this.editor = component;
 		this.ungateCursor = gateEditorCursor(component, () => this.editorCursorShown());
-		if (!this.ungateCursor) this.report("keys", [{ level: "warning", message: "pi-tui's Editor has no layoutText: the prompt shows its cursor in every context" }]);
+		if (!this.ungateCursor) this.report("keys", [{ level: "warning", message: "pi-tui's Editor exposes no prompt layout: the prompt shows its cursor in every context" }]);
 		this.tui.requestRender();
 	}
 
@@ -297,12 +299,15 @@ export class Host implements ModesApi {
 			else publish(undefined);
 			return undefined;
 		}
+		let consumed = true;
 		try {
-			return this.route(data, surface) ? { consume: true } : undefined;
+			consumed = this.route(data, surface);
 		} catch (error) {
 			this.fail(error);
-			return { consume: true };
 		}
+		if (!consumed) return undefined;
+		renderConsumedKey(this.tui);
+		return { consume: true };
 	}
 
 	/** Point the cursor at the context pi's focus is in; the surface that serves it, or undefined. */
@@ -439,6 +444,7 @@ export class Host implements ModesApi {
 		const shown = this.editorCursorShown();
 		if (shown !== this.cursorShown) {
 			this.cursorShown = shown;
+			if (!shown && this.editor) closeAutocomplete(this.editor);
 			this.tui.requestRender();
 		}
 		const position = this.machine.position();

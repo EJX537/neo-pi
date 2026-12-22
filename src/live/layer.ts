@@ -15,8 +15,9 @@
 import { type Component, visibleWidth } from "@earendil-works/pi-tui";
 
 import { record } from "../log/index.ts";
+import { childLeafLines, childLinesOf } from "../patch/children.ts";
 import { patch } from "../patch/patch.ts";
-import { tuiApplyLineResets, type LineResetsInternals } from "../patch/targets.ts";
+import { tuiApplyLineResets, tuiPrepareTextLine, type LineResetsInternals } from "../patch/targets.ts";
 import { type Placed, state } from "./state.ts";
 
 const OWNER = "neo-pi.live";
@@ -41,12 +42,21 @@ export function marked(id: string, text: string): string {
 
 /** The layer once installed, so a second call reuses it instead of replacing it. */
 let layerDispose: (() => void) | undefined;
+let stripOnPrepare: (() => void) | undefined;
 
 /**
  * Installs the layer and returns its disposer, or undefined when pi no longer has the method it
  * patches. Call it once per pi process: later calls return the layer already installed.
  */
 export function installLayer(): (() => void) | undefined {
+	// pi writes some lines without `applyLineResets`: since pi-tui 1.11, the transcript it prints
+	// while the external editor runs (`stopForExternalEditor`) goes through a fresh `TuiMainScreen`.
+	stripOnPrepare ??= patch(tuiPrepareTextLine, {
+		owner: OWNER,
+		around(next, line) {
+			return next(line.includes(PREFIX) ? line.replace(MARKER, "") : line);
+		},
+	});
 	return (layerDispose ??= patch(tuiApplyLineResets, {
 		owner: OWNER,
 		around(next, lines) {
@@ -113,16 +123,11 @@ function evictChanged(renderer: LineResetsInternals, drawn: ReadonlySet<string>)
 	unseen = [...state.slots.keys()].filter((id) => !drawn.has(id)).join("\u0000");
 }
 
-/** The parts of a container that hold the lines its children drew on its last render. */
-interface ChildLines {
-	parts: readonly (readonly string[])[];
-}
-
 /** The slot ids pi's cached lines hold under a component, whether or not they are in view. */
 function cachedIds(component: Component, into: Set<string>): Set<string> {
-	const lines = (component as { childLines?: ChildLines }).childLines;
+	const lines = childLinesOf(component);
 	if (lines) {
-		for (const part of lines.parts) {
+		for (const part of childLeafLines(lines)) {
 			for (const line of part) if (line.includes(PREFIX)) for (const match of line.matchAll(MARKER)) into.add(match[2]);
 		}
 	}

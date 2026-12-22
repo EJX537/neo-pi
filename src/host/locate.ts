@@ -12,6 +12,7 @@
  */
 
 import { type Component, compositeTuiLine, sliceByColumn, stripTerminalSequences, visibleWidth } from "@earendil-works/pi-tui";
+import { childLinesOf, childParts } from "../patch/children.ts";
 import type { LayoutBoxInternals } from "../patch/targets.ts";
 import { state as windowState } from "../windows/state.ts";
 import { backgroundAfter, shiftBackgrounds, type Tint } from "./tint.ts";
@@ -29,13 +30,8 @@ export interface Located {
 	clip: Rect;
 }
 
-interface ChildLines {
-	children: Component[];
-	parts: readonly (readonly string[])[];
-}
-
 /** The rows a container drew last, and the children it drew them from. */
-export const childLinesOf = (component: Component) => (component as { childLines?: ChildLines }).childLines;
+export { childLinesOf } from "../patch/children.ts";
 
 /**
  * Whether `component` is `target` or wraps it: a single-child wrapper (pi's `MouseRegion`) draws
@@ -61,14 +57,16 @@ type Visit = (child: Component, span: Span, rows: readonly string[]) => boolean;
  * rows, and stops the walk by returning true. A container that drew nothing has nothing to report.
  */
 function walkChildren(container: Component, top: number, inset: number, visit: Visit): boolean {
-	const lines = childLinesOf(container);
-	if (!lines || lines.children.length !== lines.parts.length) return false;
+	const record = childLinesOf(container);
+	if (!record) return false;
+	const parts = childParts(record);
+	if (record.children.length !== parts.length) return false;
 	const padding = paddingOf(container);
 	let y = top + padding.y;
 	const x = inset + padding.x;
-	for (let index = 0; index < lines.children.length; index++) {
-		const child = lines.children[index];
-		const rows = lines.parts[index];
+	for (let index = 0; index < record.children.length; index++) {
+		const child = record.children[index];
+		const rows = parts[index];
 		const span = { top: y, height: rows.length, inset: x };
 		if (visit(child, span, rows) || walkChildren(child, y, x, visit)) return true;
 		y += span.height;
