@@ -128,7 +128,7 @@ dialogs (`ctx.ui.select`, `confirm`, `input`, `editor`) replace the main editor 
   `editor` entry, so `status` holds `pendingMessages`, `status` and `widgetsAbove`, and `footer`
   holds `widgetsBelow` and `footer`.
 - The container names its entry while the slot is empty, which it is at pi's first frame when an
-  extension holds the stock editor back (`input-enhanced/early-mount.ts`), and while a dialog takes
+  extension holds the stock editor back (`neo-pi-inline-editor/index.ts`), and while a dialog takes
   the slot. Without a live `InteractiveMode`, as in the tests, the entry that holds the main
   editor names it instead (`holdsPrompt` in `mount.ts`).
 - The `status` and `footer` stacks are built from pi's own entries, and each entry keeps its

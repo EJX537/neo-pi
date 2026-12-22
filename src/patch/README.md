@@ -100,7 +100,7 @@ from its raw name; the thinking label is pi's own Markdown transformer, not a pa
 `session-tree` (`showTreeSelector`) and `session-resume` (`showSessionSelector`), which replace pi's
 pickers and call `next` to fall back to them, `neo-pi/reload` (owner `neo-pi.reload-hold`: the
 refusal on `InteractiveMode.handleReloadCommand` and `AgentSession.reload` while a reload hold is
-active), `input-enhanced/early-mount`, `neo-pi/wheel` (owner `neo-pi.wheel`), `neo-pi/focus` (owner `neo-pi.focus`: the tint on
+active), `neo-pi-statusline.early-mount` and `neo-pi-inline-editor.early-mount`, `neo-pi/wheel` (owner `neo-pi.wheel`), `neo-pi/focus` (owner `neo-pi.focus`: the tint on
 `TuiAltScreen.applySearchHighlights`, and the scroll settle on `TuiAltScreen.doRender` and
 `ScrollView.updateLayout`), `neo-pi/attach` (owner `neo-pi.attach`: `Container.renderChildLines`),
 `neo-pi/messages` (owner `neo-pi.messages`: `InteractiveMode.addMessageToChat`), and

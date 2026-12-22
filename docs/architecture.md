@@ -410,7 +410,7 @@ variables change what they run against:
   install under `~/.pi/agent/install/releases/<version>/node_modules`.
 - `NEO_PI_CONSUMERS=/path/to/extensions` names an extensions directory that holds neo-pi's
   consumers. The checks that draw `tool-display`, `neo-pi-code-cell`, `session-tree`,
-  `input-enhanced`, `dynamic-bash-cell` or `subagents` through neo-pi run only then. Without
+  `neo-pi-statusline`, `dynamic-bash-cell` or `subagents` through neo-pi run only then. Without
   it, they report as skipped.
 
 | Suite | Area |

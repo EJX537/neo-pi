@@ -23,9 +23,9 @@ Place a text editor in a float anchored to a transcript cell.
 
 A key binds one command per scope, and the scope is `<context>:<mode>` only. Every transcript cell
 is in `session`, so two extensions cannot give one key a meaning per cell kind: dynamic-bash-cell
-wanted `r` to run a code block, and input-enhanced wants `r` to replace a user message.
+wanted `r` to run a code block, and neo-pi-inline-editor wants `r` to replace a user message.
 A command that declines does not fall through to a lower binding; the key goes to the surface's
-`unbound`. dynamic-bash-cell now binds no key, so input-enhanced owns `r`.
+`unbound`. dynamic-bash-cell now binds no key, so neo-pi-inline-editor owns `r`.
 
 Options:
 
@@ -40,8 +40,8 @@ Options:
 
 Each mode names a theme role: NORMAL is `accent`, INSERT `success`, VISUAL and V-CELLS `warning`
 (`src/defaults/index.ts`). Under catppuccin-mocha, `accent` is mauve, so NORMAL is purple, while
-catppuccin's lualine theme draws normal blue, insert green and visual mauve. input-enhanced's
-status line maps the modes itself for now (`MODE_ROLES` in `input-enhanced/statusline.ts`).
+catppuccin's lualine theme draws normal blue, insert green and visual mauve. neo-pi-statusline
+maps the modes itself for now (`MODE_ROLES` in `neo-pi-statusline/statusline.ts`).
 
 Options:
 
@@ -50,7 +50,7 @@ Options:
   may draw a different colour.
 - Let `neo-pi.json` set a mode's colour role, so a user picks it without code.
 - Publish the colour on `ModeState` as a resolved role, so a consumer that maps modes itself
-  (input-enhanced) can drop its copy.
+  (neo-pi-statusline) can drop its copy.
 
 ## Before 1.0.0
 

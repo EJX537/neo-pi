@@ -226,7 +226,7 @@ export class Host implements ModesApi {
 		return moved;
 	}
 
-	/** Track pi's main editor; when pi or input-enhanced replaces it, the cursor gate moves along. */
+	/** Track pi's main editor; when pi or an extension replaces it, the cursor gate moves along. */
 	private adoptEditor(component: Component | null | undefined): void {
 		if (!isMainEditor(component) || component === this.editor) return;
 		this.ungateCursor?.();

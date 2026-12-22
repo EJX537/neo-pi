@@ -367,12 +367,20 @@ export class Focus {
 		else if (bottom > scrollTop + viewportHeight) view.scrollTo(bottom - viewportHeight, { disableFollow: true });
 	}
 
-	/** Keep an attachment's rows in view, preferring its last row when they outgrow the view. */
+	/**
+	 * Keep an attachment's rows in view, preferring its last row when they outgrow the view. Rows at
+	 * the end of the transcript follow the end, so output streaming in above or after them shows.
+	 */
 	private revealAttachment(attachment: Attachment, view = this.scrollView()): void {
 		const span = this.contentSpan(attachment.component);
 		if (!view || !span) return;
 		const { scrollTop, viewportHeight } = view;
 		const bottom = span.top + span.height;
+		const contentEnd = view.child ? (spanEnd(view.child) ?? 0) : 0;
+		if (bottom >= contentEnd) {
+			if (!view.isFollowingEnd) view.scrollTo(contentEnd);
+			return;
+		}
 		if (bottom > scrollTop + viewportHeight) view.scrollTo(bottom - viewportHeight, { disableFollow: true });
 		else if (span.top < scrollTop) view.scrollTo(span.top, { disableFollow: true });
 	}

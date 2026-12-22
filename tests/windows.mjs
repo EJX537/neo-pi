@@ -1223,6 +1223,22 @@ test("a prompt hold hides the prompt's rows in the session and input contexts, a
 	frame();
 });
 
+test("a prompt hold keeps pi's blank widget row between the transcript and the footer", () => {
+	reset();
+	frame();
+	const statusWin = winOn(api.statusBuf());
+	widgetsAboveSlot.addChild(new piTui.Spacer(1));
+	const release = mountApi.holdPrompt("spacer");
+	tui.requestRender();
+	frame();
+	const height = heightOf(statusWin);
+	release();
+	widgetsAboveSlot.clear();
+	tui.requestRender();
+	frame();
+	assert.equal(height, 1, "the transcript sits flush on the footer while the prompt is held");
+});
+
 test("prompt holds by owner: two calls with one owner make one hold, and two owners stack", () => {
 	reset();
 	frame();
@@ -1530,7 +1546,7 @@ test("an empty status or footer takes no row, and a filled one takes the rows it
 test("a mount with pi's editor held back still splits the dock at the prompt's entry", () => {
 	tui.setLayoutRoot(undefined);
 	delete globalThis[STATE_KEY];
-	// pi paints its first frame before an extension fills the editor slot: input-enhanced holds the
+	// pi paints its first frame before an extension fills the editor slot: neo-pi-inline-editor holds the
 	// stock editor back until session_start. pi's editor container names the prompt's entry while
 	// the slot is empty.
 	editorSlot.clear();

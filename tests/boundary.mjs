@@ -94,13 +94,13 @@ test("the scan reads static imports, dynamic imports and jiti paths", () => {
 		'import { a } from "./a.ts";',
 		'export { b } from "neo-pi/cells";',
 		'import "node:fs";',
-		'const FRAME = "../input-enhanced/api.ts";',
+		'const FRAME = "../neo-pi-statusline/api.ts";',
 		"void import(FRAME);",
 		'void import("./b.ts");',
 		'const jiti = createJiti();',
 		'void jiti.import("./c.ts", { default: true });',
 	].join("\n");
-	assert.deepEqual(scan(text).specifiers.sort(), ["./a.ts", "./b.ts", "./c.ts", "../input-enhanced/api.ts", "node:fs", "neo-pi/cells"].sort());
+	assert.deepEqual(scan(text).specifiers.sort(), ["./a.ts", "./b.ts", "./c.ts", "../neo-pi-statusline/api.ts", "node:fs", "neo-pi/cells"].sort());
 });
 
 test("the scan reads require() calls, including TypeScript's import-equals", () => {

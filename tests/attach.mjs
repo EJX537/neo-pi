@@ -272,6 +272,32 @@ test("the scroll view keeps attached rows in view while they grow", () => {
 	frame();
 });
 
+test("rows attached at the end from a scrolled-up view follow the end, open and closed", () => {
+	const current = view();
+	const atEnd = () => current.scrollTop === current.contentHeight - current.viewportHeight;
+	const added = [];
+	const stream = (text) => {
+		const cell = new agent.UserMessageComponent(text);
+		added.push(cell);
+		chat.addChild(cell);
+		frame();
+	};
+	current.scrollTo(0, { disableFollow: true });
+	frame();
+	const handle = attach.attachBelow(chat, new Box(["", "edit"]));
+	closeAll.push(handle);
+	frame();
+	assert.ok(current.isFollowingEnd && atEnd(), "opening at the end follows it");
+	stream("streamed while open\nx\ny");
+	assert.ok(current.isFollowingEnd && atEnd(), "output while the rows are open stays in view");
+	handle.close();
+	frame();
+	stream("streamed after close\nx\ny\nz");
+	assert.ok(current.isFollowingEnd && atEnd(), "output after the rows close stays in view");
+	for (const cell of added) chat.removeChild(cell);
+	frame();
+});
+
 test("attach draws below a thinking block wrapped in a MouseRegion", () => {
 	const reply = new agent.AssistantMessageComponent(
 		{ role: "assistant", content: [{ type: "thinking", thinking: "pondering it" }, { type: "text", text: "the answer" }], stopReason: "stop" },

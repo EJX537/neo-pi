@@ -536,7 +536,7 @@ await checkAsync("user cell boxed by tool-display opens its menu on right-click 
 	const message = new agent.UserMessageComponent("boxed message");
 	root.clear();
 	root.addChild(message);
-	assert.ok(plainLines(message).some((line) => line.includes("▍")), "the user bar is drawn");
+	assert.ok(plainLines(message)[0].includes("▍"), "the box starts on its bar: pi draws the blank row above it");
 	const before = lines();
 	const row = contentRow(message);
 	const result = rightPress(5, row);

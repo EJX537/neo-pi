@@ -19,7 +19,7 @@
  * while no window shows it is mounted below the tree, so a dialog stays answerable.
  */
 
-import { isViewportTUI, ScrollView, Spacer, type StackEntry, VStack } from "@earendil-works/pi-tui";
+import { isViewportTUI, ScrollView, type StackEntry, VStack } from "@earendil-works/pi-tui";
 import type { Component, TUI, TuiAltScreen, TuiMouseEvent } from "@earendil-works/pi-tui";
 import { isMainEditor } from "../host/keys.ts";
 import { record as logFailure } from "../log/index.ts";
@@ -360,29 +360,9 @@ function splitDock(dock: Component): { views: { status: Component; prompt: Compo
 	}
 	const prompt = entries[at] as StackEntry;
 	return {
-		views: { status: new VStack(entries.slice(0, at).map(spacerHiddenWhileHeld)), prompt: prompt.component, footer: new VStack(entries.slice(at + 1)) },
+		views: { status: new VStack(entries.slice(0, at)), prompt: prompt.component, footer: new VStack(entries.slice(at + 1)) },
 		promptMinSize: prompt.minSize ?? 1,
 	};
-}
-
-/**
- * A dock entry above the prompt that draws nothing while a prompt hold hides the prompt and the
- * entry holds only spacers. pi keeps a one-row `Spacer` in its widget container above the editor
- * when no widget is set, to part the editor from the transcript. With the prompt held there is no
- * editor to part, and the spacer would draw a blank row above the footer.
- */
-function spacerHiddenWhileHeld(entry: StackEntry): StackEntry {
-	const own = entry.visible;
-	return {
-		...entry,
-		visible: (viewport) => (own === undefined || own(viewport)) && !(hidesPrompt() && onlySpacers(entry.component)),
-	};
-}
-
-/** Whether `component` holds children and every one of them is a `Spacer`. */
-function onlySpacers(component: Component): boolean {
-	const children = childrenOf(component);
-	return children.length > 0 && children.every((child) => child instanceof Spacer);
 }
 
 /**

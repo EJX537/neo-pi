@@ -5,7 +5,7 @@
  *
  * The range is drawn by wrapping the editor's layout while it is active: each layout row maps to
  * pi-tui's visual line map (same wrapping), and the selected part of the row gets a background.
- * pi's editor and input-enhanced's frame both draw from that layout.
+ * pi's editor and neo-pi-inline-editor both draw from that layout.
  */
 
 import type { Editor } from "@earendil-works/pi-tui";

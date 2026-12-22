@@ -167,8 +167,8 @@ interface InteractiveInternals {
 }
 
 /**
- * Paints the first frame before extensions bind. `input-enhanced.early-mount` empties the editor
- * and footer slots around it.
+ * Paints the first frame before extensions bind. `neo-pi-inline-editor.early-mount` empties the
+ * editor slot around it, and `neo-pi-statusline.early-mount` the footer slot.
  */
 export const interactiveInit = target<InteractiveInternals, [], Promise<void>>({
 	id: "InteractiveMode.init",

@@ -1,11 +1,11 @@
 /**
  * One icon per tool kind, drawn in a two-cell column before the tool's title so every label
  * starts at the same column. The icons are Nerd Font glyphs, the same ones the subagents panel
- * and input-enhanced's status line use, so a tool looks alike everywhere; `PI_NERD_FONTS=0`
+ * and neo-pi-statusline use, so a tool looks alike everywhere; `PI_NERD_FONTS=0`
  * swaps in plain Unicode for a font without them. One space follows each icon.
  *
  * The table holds pi's own tools and the shared kinds (a command's category or language, as
- * input-enhanced and the bash cell name them). An extension that adds a tool registers its
+ * neo-pi-statusline and the bash cell name them). An extension that adds a tool registers its
  * glyph with `registerTool` (`tool-style.ts`), which wins over this table; a name in neither
  * draws the wrench.
  */

@@ -488,34 +488,39 @@ await checkAsync("an extension that draws the mode claims the indicator, and neo
 	assert.equal(statuses.get("neo-pi"), "NORMAL · session");
 });
 
-await checkAsync("input-enhanced's frame claims the indicator and draws the mode itself", async () => {
+await checkAsync("neo-pi-statusline claims the indicator while its footer is mounted", async () => {
 	needsConsumers();
-	const frame = await jiti.import(consumer("input-enhanced/api.ts"));
-	const { installModeSegment } = await jiti.import(consumer("input-enhanced/mode.ts"));
-	const repaints = [];
-	const repaint = () => repaints.push(1);
-	// Where the segment sits in the frame is input-enhanced's business (test-input-enhanced.mjs).
-	// Here: the claim on the indicator, and that the segment follows neo-pi's state.
-	installModeSegment();
-	frame.setFrameMounted(repaint);
+	// What the status line draws is neo-pi-statusline's business (test-statusline.mjs).
+	// Here: the claim takes the mode off pi's status line, and shutdown gives it back.
+	const factory = await loadExtension(consumer("neo-pi-statusline/index.ts"));
+	const handlers = new Map();
+	factory({ on: (event, handler) => handlers.set(event, handler), getThinkingLevel: () => "off" });
+	const footerData = {
+		getGitBranch: () => undefined,
+		getExtensionStatuses: () => new Map(),
+		getAvailableProviderCount: () => 0,
+		onBranchChange: () => () => {},
+	};
+	const lineCtx = {
+		...ctx,
+		mode: "tui",
+		cwd: tmpdir(),
+		model: undefined,
+		sessionManager: { getEntries: () => [] },
+		getContextUsage: () => undefined,
+		ui: { ...ctx.ui, setFooter(f) { this._footer = f; } },
+	};
+	handlers.get("session_start")({ type: "session_start" }, lineCtx);
 	try {
-		assert.ok(!statuses.has("neo-pi"), "mounting the frame moves the indicator off the status line at once");
+		lineCtx.ui._footer({ requestRender() {} }, ctx.ui.theme, footerData);
+		assert.ok(!statuses.has("neo-pi"), "mounting the status line moves the indicator off pi's status line at once");
 		press("i");
-		const segment = frame.segmentRegistry().segments.get("neo-pi");
-		assert.equal(segment.render(ctx.ui.theme), "INSERT · input", "the same text the status entry showed");
-		assert.ok(repaints.length > 0, "a mode change repaints the frame");
-		press("\x1b"); // neo-pi.json above switched normal on in the prompt
-		assert.equal(segment.render(ctx.ui.theme), "NORMAL · input");
-		press("\x1b");
-		assert.equal(segment.render(ctx.ui.theme), "NORMAL · session");
-		frame.setFrameMounted(undefined, () => {});
-		assert.ok(frame.isFrameMounted(), "an unmount with a stale repaint is ignored");
+		assert.ok(!statuses.has("neo-pi"), "a mode change keeps it off");
 	} finally {
-		// Leave the session as later tests expect it, even after a failed assertion.
-		frame.setFrameMounted(undefined, repaint);
+		handlers.get("session_shutdown")();
 		for (let i = 0; i < 3 && at().context !== "session"; i++) press("\x1b");
 	}
-	assert.equal(statuses.get("neo-pi"), "NORMAL · session", "unmounting moves it back to the status line");
+	assert.equal(statuses.get("neo-pi"), "NORMAL · session", "shutdown moves it back to the status line");
 });
 
 await checkAsync("a subscriber sees state changes and survives a host restart", async () => {
@@ -585,7 +590,7 @@ await checkAsync("neo-pi starts alone, from a tree that holds no other extension
 	const root = mkdtempSync(join(tmpdir(), "neo-pi-alone-"));
 	const extensions = join(root, "extensions");
 	mkdirSync(extensions);
-	// neo-pi alone: no input-enhanced, no dynamic-bash-cell, no shared packages beside it.
+	// neo-pi alone: no neo-pi-statusline, no dynamic-bash-cell, no shared packages beside it.
 	const source = new URL("..", import.meta.url).pathname;
 	// The sources and the manifest: not this checkout's dependencies, tests or history.
 	const copy = (to) => {
