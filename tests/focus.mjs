@@ -17,6 +17,7 @@ themeModule.setThemeInstance(theme);
 process.env.PI_CODING_AGENT_DIR = mkdtempSync(`${tmpdir()}/neo-pi-focus-`);
 const { check: test, checkAsync, finish } = createReporter();
 const api = await jiti.import(new URL("../src/api/index.ts", import.meta.url).pathname);
+const mountApi = await jiti.import(new URL("../src/windows/mount.ts", import.meta.url).pathname);
 
 const COLUMNS = 40;
 const ROWS = 12;
@@ -764,6 +765,31 @@ test("one cursor: the prompt shows its cursor only while the input context is cu
 	assert.equal(modes.current().context, "session");
 	assert.equal(hasCursor(), false, "and goes when focus leaves the prompt");
 	editor.setText("");
+});
+
+test("a prompt hold leaves the cursor gate on the editor's own render", () => {
+	const cursorMark = "\x1b_pi:fc\x07";
+	const rendersCursor = () => editor.render(COLUMNS).join("\n").includes(cursorMark);
+	const screenHasPrompt = () => frame().some((line) => piTui.stripTerminalSequences(line).includes("held prompt"));
+	editor.setText("held prompt");
+	while (modes.current().context !== "session") press("\x1b");
+	const release = mountApi.holdPrompt("inline-editor");
+	frame();
+	assert.equal(screenHasPrompt(), false, "the prompt still draws while held");
+	assert.equal(tui.getFocusedComponent(), editor, "the editor lost pi-tui focus while the prompt was held");
+	assert.equal(rendersCursor(), false, "the editor draws its cursor in the session context");
+
+	press("i");
+	assert.equal(modes.current().context, "input", "i did not reach the prompt");
+	assert.equal(rendersCursor(), true, "the editor's cursor stays hidden in the input context while the consumer renders it");
+	press("\x1b");
+	assert.equal(rendersCursor(), false, "the editor's cursor stays shown after leaving the input context");
+
+	release();
+	frame();
+	assert.equal(screenHasPrompt(), true, "the prompt did not come back in the frame after release");
+	editor.setText("");
+	frame();
 });
 
 await checkAsync("the cursor gate and the prompt highlight stack on the editor and unwind in either order", async () => {

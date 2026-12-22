@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+
+Primitives for an editor at a transcript cell. Nothing breaks.
+
+- **`cells.sessionCell()`** returns the cell under the session cursor, also a cell with no
+  registered kind. `keys.subscribe` already reports each move.
+- **`cells.entryOf(cell)`** returns the session entry id behind a cell. A block resolves through
+  its message, and a tool cell through the assistant entry that holds its call. A layer on
+  `InteractiveMode.addMessageToChat` (`src/patch/messages.ts`) records the message behind each
+  live component, which pi gives no `messageId`.
+- **`ui.attachBelow(cell, component)`** draws a component's rows below a cell, in a layer on
+  pi-tui 1.11's `Container` line assembly (`src/host/attach.ts`). The chat's `children` stay
+  pi's, so the cell cursor skips the rows. Rows that grow scroll into view. It does nothing
+  before pi-tui 1.11.
+- **`windows.holdPrompt(owner)`** keeps the prompt window at 0 rows in every context while pi's
+  editor keeps its focus. A dialog in the prompt's slot still draws.
+
 ## 0.1.1
 
 - **pi 1.11.0.** `piVersions.max` is 1.11.0, and the dev dependencies pin 1.11.0. pi-tui 1.11

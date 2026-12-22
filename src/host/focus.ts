@@ -17,10 +17,11 @@
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import type { Component, TuiAltScreen } from "@earendil-works/pi-tui";
 import { patch } from "../patch/patch.ts";
-import { tuiSearchHighlights, type LayoutBoxInternals } from "../patch/targets.ts";
+import { scrollViewUpdateLayout, tuiRender, tuiSearchHighlights, type LayoutBoxInternals } from "../patch/targets.ts";
 import { type Color, colorToOklch, oklchColor, rgbColor } from "@earendil-works/pi-tui";
 import { childHeight } from "../patch/children.ts";
 import { childLinesOf, indexSpans, layoutRootOf, linesWithin, locate, locateAll, paint, plainText, type Span } from "./locate.ts";
+import { attachmentOf, liveAttachments, type Attachment } from "./attach.ts";
 import { Tint } from "./tint.ts";
 import { focusProviders, type PiHost } from "./surfaces.ts";
 
@@ -47,6 +48,10 @@ export class Focus {
 	private readonly anchors = new Map<string, { path: Component[]; mode: string }>();
 	private regions = false;
 	private disposePaint: (() => void) | undefined;
+	private disposeSettle: (() => void) | undefined;
+	private disposeLayout: (() => void) | undefined;
+	/** True while the layout settles an attachment's scroll, so its render request is suppressed. */
+	private settling = false;
 	/** What a copy flashes, and the timer that ends it. */
 	private flashing:
 		| { elements: readonly Component[]; rows: readonly ContentRow[]; timer: ReturnType<typeof setTimeout> }
@@ -76,11 +81,52 @@ export class Focus {
 			around: (next, screen, layout) => this.paintFrame(next(screen, layout), layout.root),
 		});
 		if (!this.disposePaint) this.onError("pi-tui's TuiAltScreen has no applySearchHighlights: the focus tint is off");
+		const focus = this;
+		this.disposeSettle = patch(tuiRender, {
+			owner: OWNER,
+			order: -20,
+			around(next) {
+				const renderer = this as unknown as { requestViewRender?: () => void };
+				const request = renderer.requestViewRender;
+				if (typeof request !== "function") {
+					next();
+					return;
+				}
+				const own = Object.getOwnPropertyDescriptor(renderer, "requestViewRender");
+				renderer.requestViewRender = () => {
+					if (!focus.settling) request.call(renderer);
+				};
+				try {
+					next();
+				} finally {
+					if (own !== undefined) Object.defineProperty(renderer, "requestViewRender", own);
+					else delete renderer.requestViewRender;
+				}
+			},
+		});
+		if (!this.disposeSettle) this.onError("pi-tui's TuiAltScreen has no doRender: attached rows do not scroll into view");
+		this.disposeLayout = patch(scrollViewUpdateLayout, {
+			owner: OWNER,
+			around(next, contentHeight, viewportHeight, requestRender) {
+				next(contentHeight, viewportHeight, requestRender);
+				if (!this.primary) return;
+				focus.settling = true;
+				try {
+					focus.settleAttachments(this as unknown as ScrollViewInternals);
+				} finally {
+					focus.settling = false;
+				}
+			},
+		});
 	}
 
 	stop(): void {
 		this.disposePaint?.();
 		this.disposePaint = undefined;
+		this.disposeSettle?.();
+		this.disposeSettle = undefined;
+		this.disposeLayout?.();
+		this.disposeLayout = undefined;
 		this.spans = undefined;
 		this.endFlash();
 	}
@@ -295,9 +341,16 @@ export class Focus {
 	/**
 	 * Scroll the transcript so `element` is in view: its top, and as much of it as fits. An element
 	 * that reaches the end of a view following the end (a reply streaming in) is left to pi's
-	 * follow, so focusing it does not stop the auto-scroll.
+	 * follow, so focusing it does not stop the auto-scroll. A cell with attached rows also reveals
+	 * the attached rows, whose bottom edge is what the reader must see as they grow.
 	 */
 	private reveal(element: Component): void {
+		this.revealElement(element);
+		const attachment = attachmentOf(element);
+		if (attachment) this.revealAttachment(attachment);
+	}
+
+	private revealElement(element: Component): void {
 		const view = this.scrollView();
 		const span = this.contentSpan(element);
 		if (!view || !span) return;
@@ -312,6 +365,33 @@ export class Focus {
 		const bottom = span.top + Math.min(span.height, viewportHeight);
 		if (span.top < scrollTop) view.scrollTo(span.top, { disableFollow: true });
 		else if (bottom > scrollTop + viewportHeight) view.scrollTo(bottom - viewportHeight, { disableFollow: true });
+	}
+
+	/** Keep an attachment's rows in view, preferring its last row when they outgrow the view. */
+	private revealAttachment(attachment: Attachment, view = this.scrollView()): void {
+		const span = this.contentSpan(attachment.component);
+		if (!view || !span) return;
+		const { scrollTop, viewportHeight } = view;
+		const bottom = span.top + span.height;
+		if (bottom > scrollTop + viewportHeight) view.scrollTo(bottom - viewportHeight, { disableFollow: true });
+		else if (span.top < scrollTop) view.scrollTo(span.top, { disableFollow: true });
+	}
+
+	/**
+	 * Reveal attachments whose rows are new or grew, after the layout measured their new height
+	 * and before the frame paints. The doRender layer suppresses the scroll view's render request
+	 * while this runs, so one frame paints the settled position once.
+	 */
+	private settleAttachments(view: ScrollViewInternals): void {
+		const attachments = liveAttachments();
+		if (attachments.length === 0) return;
+		// The layout has drawn new rows; re-read the span index before measuring the rows.
+		if (this.spans) this.spans.checked = false;
+		for (const attachment of attachments) {
+			if (!attachment.needsReveal) continue;
+			attachment.needsReveal = false;
+			this.revealAttachment(attachment, view);
+		}
 	}
 
 	/** pi drops its layout on a forced redraw (resume, external editor, reload) until the next frame. */

@@ -23,7 +23,7 @@ buffers](#the-built-in-buffers) and [Float windows](#float-windows).
 | `src/windows/windows.ts` | `openWin`, `winClose`, `winSetBuf`, `setCurrentWin`, `winScroll`, `winMove`, `defaultTree`, the movement helpers, `setWindowSeparators`, `winSetConfig` |
 | `src/windows/floats.ts` | the float window: `FloatView` (the overlay component), `openFloat`, the attach and detach of its overlay, `floatRect`, `focusFloat` |
 | `src/windows/layout.ts` | `openLayout`: the spec, its sizes, and the handle that closes it |
-| `src/windows/mount.ts` | the four pi patches (`setLayoutRoot`, `applySearchHighlights`, `switchTuiMode`, `dispatchMouseToLayout`), `takeScreen` and `releaseScreen`, `adopt` and `leave`, and the dock decision |
+| `src/windows/mount.ts` | the four pi patches (`setLayoutRoot`, `applySearchHighlights`, `switchTuiMode`, `dispatchMouseToLayout`), `takeScreen` and `releaseScreen`, `adopt` and `leave`, `holdPrompt`, and the dock decision |
 | `src/windows/pane.ts` | one window's view of a line buffer: the height, the width guard, the mouse hook |
 | `src/windows/tree.ts`, `src/windows/separator.ts` | the `HStack`/`VStack` tree, the sizing helpers (`shared`, `fixed`, `growing`, and `auto`), and the cells drawn between windows |
 | `src/windows/state.ts` | the state, on `globalThis` under `Symbol.for("pi.neo-pi.windows.v3")`; the tiled tree and the ordered list of floats |
@@ -67,6 +67,7 @@ one layout's `separators` option.
 | `rectOf(win)` | `Rect \| undefined` | where the window drew on the last frame: a tree window's view, or a float's overlay bounds; undefined while it drew nothing |
 | `frameRect(component, tui?)` (`neo.ui`) | `Rect \| undefined` | where the component drew on the frame being drawn, else the last completed frame; the rect is not clipped, so a component inside a scroll view reports its screen row even when scrolled out of view, and the caller checks the clip |
 | `editorFocused()` (`neo.keys`) | `boolean` | whether pi's main editor holds pi-tui's focus, or nothing does; `false` while a pi dialog or a focusable float holds it |
+| `holdPrompt(owner)` (`neo.windows`) | `() => void` | holds the prompt window at 0 rows while pi's editor keeps focus; the release is idempotent, calls with the same owner keep one hold, and different owners stack |
 | `listWins()` | `Win[]` | layout order: left to right, top to bottom |
 | `winScroll(win, lines)` | void | negative is up; each window keeps its own scroll; throws outside fullscreen; does nothing for a component buffer whose component is not a `ScrollView` |
 | `winMove(win, { split, win? })` | `Win` | beside `config.win`, else the far edge at full height or width; throws outside fullscreen |
@@ -197,6 +198,22 @@ The rules below hold:
 - Entering `input` with a key such as `i` does not make the prompt window current.
 - Escape (`mode.leave`) in the prompt window makes the `session` context current. The prompt
   window stays the current window.
+
+### Holding the prompt
+
+`holdPrompt(owner)` keeps the prompt window at 0 rows in every context, including `input`,
+while pi's main editor stays in `editorContainer` and keeps pi-tui's focus. A consumer that
+draws pi's editor elsewhere, such as inline in the transcript, takes a hold while its editor is
+shown. The `status` and `footer` windows keep drawing, and a dialog that takes the prompt's
+slot still draws.
+
+`owner` names the holder. A second call with the same owner keeps one hold, holds from
+different owners stack, and a hold exists while any owner keeps it. The returned release
+removes that owner's hold and is idempotent. Outside fullscreen the hold changes nothing. The
+holds live in the windows state (`pi.neo-pi.windows.v3`), so they survive a `/reload`: a
+consumer that holds again under the same owner keeps one hold instead of leaking one per load,
+and a release taken before a reload still removes its owner's hold after it. Call the release on
+teardown.
 
 ### Float windows
 

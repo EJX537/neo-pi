@@ -19,7 +19,7 @@
  * while no window shows it is mounted below the tree, so a dialog stays answerable.
  */
 
-import { isViewportTUI, ScrollView, type StackEntry, VStack } from "@earendil-works/pi-tui";
+import { isViewportTUI, ScrollView, Spacer, type StackEntry, VStack } from "@earendil-works/pi-tui";
 import type { Component, TUI, TuiAltScreen, TuiMouseEvent } from "@earendil-works/pi-tui";
 import { isMainEditor } from "../host/keys.ts";
 import { record as logFailure } from "../log/index.ts";
@@ -183,7 +183,33 @@ function shown(mount: Mount): Component {
 function promptBelow(mount: Mount): boolean {
 	const tree = state().tree;
 	if (!tree || leaves(tree).some((leaf) => leaf.win.buf === state().prompt)) return false;
+	if (mount.promptHidden()) return false;
 	return promptNeeded(mount);
+}
+
+/**
+ * Hold the prompt's rows out of the dock while a consumer draws pi's main editor somewhere else,
+ * such as inline in the transcript. `owner` names the holder: a second call with the same owner
+ * keeps one hold, and holds from different owners stack. While any hold exists, the prompt window
+ * draws no rows in fullscreen, in every context including `input`, and the `status` and `footer`
+ * windows keep drawing. pi's main editor stays in `editorContainer` and keeps pi-tui's focus, and
+ * a dialog that takes the prompt's slot still draws. Outside fullscreen the hold changes nothing.
+ *
+ * The returned release removes the owner's hold and is idempotent. The holds live in the shared
+ * windows state, so they survive a `/reload` like the window tree does: a consumer that holds
+ * again under the same owner keeps one hold instead of leaking one per load, and a release taken
+ * before a reload still removes its owner's hold after it. Call the release on teardown.
+ */
+export function holdPrompt(owner: string): () => void {
+	const holds = state().promptHolds;
+	holds.add(owner);
+	state().mount?.tui.requestRender();
+	let released = false;
+	return () => {
+		if (released) return;
+		released = true;
+		if (holds.delete(owner)) state().mount?.tui.requestRender();
+	};
 }
 
 /** Whether a layout took the whole screen and pi's dock with it. */
@@ -253,6 +279,17 @@ function promptNeeded(mount: Mount): boolean {
 	return getModes()?.current().context === PROMPT_CONTEXT;
 }
 
+/**
+ * Whether a prompt hold hides the prompt's view now: held, and no dialog has taken the prompt's
+ * slot. A dialog such as `ctx.ui.select` replaces pi's main editor in the entry the prompt window
+ * shows, so the dialog still draws.
+ */
+function hidesPrompt(): boolean {
+	if (state().promptHolds.size === 0) return false;
+	const prompt = state().prompt.component;
+	return !prompt || holdsPrompt(prompt);
+}
+
 /** Whether pi's main prompt is somewhere inside `component`, which a dialog replaces while one is open. */
 function holdsPrompt(component: Component): boolean {
 	if (isMainEditor(component)) return true;
@@ -298,6 +335,7 @@ function adopt(tui: TuiAltScreen, root: Component): void {
 		built: new WeakSet(),
 		hiding: false,
 		hidden: () => dockHidden(mount),
+		promptHidden: () => hidesPrompt(),
 		rects: new Map(),
 		separators: [],
 	};
@@ -322,9 +360,29 @@ function splitDock(dock: Component): { views: { status: Component; prompt: Compo
 	}
 	const prompt = entries[at] as StackEntry;
 	return {
-		views: { status: new VStack(entries.slice(0, at)), prompt: prompt.component, footer: new VStack(entries.slice(at + 1)) },
+		views: { status: new VStack(entries.slice(0, at).map(spacerHiddenWhileHeld)), prompt: prompt.component, footer: new VStack(entries.slice(at + 1)) },
 		promptMinSize: prompt.minSize ?? 1,
 	};
+}
+
+/**
+ * A dock entry above the prompt that draws nothing while a prompt hold hides the prompt and the
+ * entry holds only spacers. pi keeps a one-row `Spacer` in its widget container above the editor
+ * when no widget is set, to part the editor from the transcript. With the prompt held there is no
+ * editor to part, and the spacer would draw a blank row above the footer.
+ */
+function spacerHiddenWhileHeld(entry: StackEntry): StackEntry {
+	const own = entry.visible;
+	return {
+		...entry,
+		visible: (viewport) => (own === undefined || own(viewport)) && !(hidesPrompt() && onlySpacers(entry.component)),
+	};
+}
+
+/** Whether `component` holds children and every one of them is a `Spacer`. */
+function onlySpacers(component: Component): boolean {
+	const children = childrenOf(component);
+	return children.length > 0 && children.every((child) => child instanceof Spacer);
 }
 
 /**

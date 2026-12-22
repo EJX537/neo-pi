@@ -33,6 +33,7 @@ const { neo } = await jiti.import(new URL("../src/api/neo.ts", import.meta.url).
 const windowApi = await jiti.import(new URL("../src/windows/windows.ts", import.meta.url).pathname);
 const bufferApi = await jiti.import(new URL("../src/windows/buffers.ts", import.meta.url).pathname);
 const layoutApi = await jiti.import(new URL("../src/windows/layout.ts", import.meta.url).pathname);
+const mountApi = await jiti.import(new URL("../src/windows/mount.ts", import.meta.url).pathname);
 const rendererStart = await jiti.import(new URL("../src/host/renderer.ts", import.meta.url).pathname);
 const glassApi = await jiti.import(new URL("../src/ui/glass.ts", import.meta.url).pathname);
 const logApi = await jiti.import(new URL("../src/log/index.ts", import.meta.url).pathname);
@@ -70,12 +71,15 @@ for (let i = 0; i < 3; i++) {
 const doc = new piTui.Container();
 doc.addChild(chat);
 const transcript = new piTui.ScrollView(doc, { primary: true, follow: "end" });
+/** The keys pi's main editor receives once neo-pi's listener lets them through. */
+const typed = [];
 /** pi's main editor, as far as the host is concerned: an action handler map and layout rows. */
 const editor = {
 	actionHandlers: new Map(),
 	layoutText: () => [{ text: "prompt", hasCursor: true }],
 	isShowingAutocomplete: () => false,
 	render: () => ["prompt"],
+	handleInput: (data) => typed.push(data),
 	invalidate() {},
 };
 /** pi's dock slots: queued messages, the status line, widgets above, the prompt, widgets below, the footer. */
@@ -1170,6 +1174,111 @@ test("a dialog in the dock is drawn while a layout covers the screen, and a stat
 	assert.ok(!screen().includes("prompt"), "the dock stayed after the dialog closed");
 	cover.close();
 	frame();
+});
+
+test("a prompt hold hides the prompt's rows in the session and input contexts, and the editor keeps focus and keys", () => {
+	reset();
+	frame();
+	const promptWin = winOn(api.promptBuf());
+	const statusWin = winOn(api.statusBuf());
+	const footerWin = winOn(api.footerBuf());
+	statusSlot.addChild(new piTui.Text("status line", 1, 0));
+	footerSlot.addChild(new piTui.Text("footer line", 1, 0));
+	tui.requestRender();
+	frame();
+	assert.ok(screen().includes("prompt"), "the prompt is not drawn before the hold");
+	assert.ok(screen().includes("status line"), "the status line is not drawn before the hold");
+	assert.ok(screen().includes("footer line"), "the footer line is not drawn before the hold");
+
+	const release = mountApi.holdPrompt("inline-editor");
+	frame();
+	assert.ok(!screen().includes("prompt"), "the prompt still draws while held in the session context");
+	assert.equal(heightOf(promptWin), 0, "the prompt window kept rows in the session context");
+	assert.ok(screen().includes("status line"), "the status window stopped drawing while the prompt was held");
+	assert.ok(screen().includes("footer line"), "the footer window stopped drawing while the prompt was held");
+	assert.ok(heightOf(statusWin) > 0 && heightOf(footerWin) > 0, "a dock window lost its rows to the prompt hold");
+	assert.equal(tui.getFocusedComponent(), editor, "the editor lost pi-tui focus while the prompt was held");
+
+	press("i");
+	assert.equal(modes.current().context, "input", "i did not reach the prompt");
+	assert.ok(!screen().includes("prompt"), "the prompt draws in the input context while held");
+	assert.equal(heightOf(promptWin), 0, "the prompt window kept rows in the input context");
+	assert.equal(tui.getFocusedComponent(), editor, "the editor lost pi-tui focus in the input context");
+	typed.length = 0;
+	const consumed = listener("a");
+	if (!consumed?.consume) editor.handleInput("a");
+	frame();
+	assert.equal(consumed, undefined, "the host consumed a typed key destined for the editor");
+	assert.deepEqual(typed, ["a"], "the editor did not receive the typed key");
+	assert.equal(modes.current().context, "input", "typing a key left the input context");
+
+	release();
+	frame();
+	assert.ok(screen().includes("prompt"), "the prompt did not come back in the input context after release");
+	assert.ok(heightOf(promptWin) > 0, "the prompt window got no rows back after release");
+	press("\x1b");
+	statusSlot.clear();
+	footerSlot.clear();
+	tui.requestRender();
+	frame();
+});
+
+test("prompt holds by owner: two calls with one owner make one hold, and two owners stack", () => {
+	reset();
+	frame();
+	const promptWin = winOn(api.promptBuf());
+	const first = mountApi.holdPrompt("first");
+	const again = mountApi.holdPrompt("first");
+	frame();
+	assert.equal(heightOf(promptWin), 0, "a prompt hold did not hide the prompt");
+
+	first();
+	frame();
+	assert.ok(screen().includes("prompt"), "a second call with the same owner made a second hold");
+	assert.ok(heightOf(promptWin) > 0, "the prompt window got no rows back after the owner released");
+	again();
+	frame();
+	assert.ok(screen().includes("prompt"), "releasing the second call with the same owner changed the prompt again");
+
+	const second = mountApi.holdPrompt("first");
+	const third = mountApi.holdPrompt("second");
+	frame();
+	assert.equal(heightOf(promptWin), 0, "two owners did not hide the prompt");
+	second();
+	second();
+	frame();
+	assert.equal(heightOf(promptWin), 0, "releasing one of two owners restored the prompt");
+	assert.ok(!screen().includes("prompt"), "the prompt drew after releasing one of two owners");
+	third();
+	frame();
+	assert.ok(screen().includes("prompt"), "the prompt did not come back after the last owner released");
+	assert.ok(heightOf(promptWin) > 0, "the prompt window got no rows back after the last release");
+	third();
+	frame();
+	assert.ok(screen().includes("prompt"), "a second release of the same closure changed the prompt");
+});
+
+test("a dialog that takes the prompt's slot still draws while a prompt hold is active", () => {
+	reset();
+	frame();
+	const promptWin = winOn(api.promptBuf());
+	const release = mountApi.holdPrompt("dialog");
+	editorSlot.clear();
+	editorSlot.addChild(new piTui.Text("Answer the dialog? Yes / No", 1, 0));
+	frame();
+	assert.match(screen(), /Answer the dialog\?/, "a dialog in the prompt's slot is hidden by a prompt hold");
+	assert.ok(heightOf(promptWin) > 0, "the prompt window gave the dialog no rows");
+	assert.ok(!screen().includes("prompt"), "the editor drew while a dialog was in its slot");
+
+	editorSlot.clear();
+	editorSlot.addChild(editor);
+	frame();
+	assert.ok(!screen().includes("prompt"), "the editor returned to the dock while held");
+	assert.equal(heightOf(promptWin), 0, "the prompt window kept rows after the dialog closed");
+
+	release();
+	frame();
+	assert.ok(screen().includes("prompt"), "the prompt did not come back after release");
 });
 
 test("separators, ctrl+w, resizing and the mouse reach the last row of a covered screen", () => {

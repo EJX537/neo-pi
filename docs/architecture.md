@@ -286,6 +286,8 @@ that loads before or after neo-pi shares the same maps.
 | the pointer press and the open menu | `pi-neo-pi/actions-state` | `actions/state.ts` |
 | the visual anchor in the prompt, the caret in a message, the clipboard writer | `pi.neo-pi.prompt-visual.v1`, `pi.neo-pi.message.v1`, `pi.neo-pi.clipboard.v1` | `defaults/prompt-visual.ts`, `defaults/message.ts`, `defaults/visual.ts` |
 | pi's live `InteractiveMode` | `pi-neo-pi/interactive-mode.v1` | `patch/interactive.ts` |
+| the message behind each live message component | `pi-neo-pi/messages.v1` | `patch/messages.ts` |
+| attached rows below transcript cells, and their host | `neo-pi.attach.v1` | `host/attach.ts` |
 | visible notices, history and messages settings | `neo-pi.notices.v1` | `notices/state.ts` |
 | the notices float buffer and window (`{ buf, win }`) | `neo-pi.notices.float.v2` | `notices/float.ts` |
 | the message history pager buffer and layout | `neo-pi.notices.pager.v1` | `notices/pager.ts` |

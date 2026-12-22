@@ -102,12 +102,15 @@ export function separatorCells(split: SplitNode): number {
 }
 
 /**
- * Whether a node draws on this frame: a dock window is hidden while `Mount.hidden` says so. Read
- * at layout time, through pi's `visible` predicate, so the window's buffer is the one it has then.
+ * Whether a node draws on this frame: a dock window is hidden while `Mount.hidden` says so, and the
+ * prompt's window while `Mount.promptHidden` says so. Read at layout time, through pi's `visible`
+ * predicate, so the window's buffer is the one it has then.
  */
 export function drawn(node: Node): boolean {
 	if (node.kind !== "win" || !isDockBuf(node.win.buf)) return true;
-	return state().mount?.hidden() !== true;
+	const mount = state().mount;
+	if (mount?.hidden() === true) return false;
+	return !(node.win.buf === state().prompt && mount?.promptHidden() === true);
 }
 
 /** Rebuild a split's stack from its children, after the tree, a view or the separators changed. */

@@ -41,6 +41,8 @@ export interface Mount {
 	hiding: boolean;
 	/** Whether the dock windows are hidden now: a covering layout, and no prompt the user needs. */
 	hidden: () => boolean;
+	/** Whether a prompt hold hides the prompt's own rows now, while keeping a dialog in its slot. */
+	promptHidden: () => boolean;
 	/** Where each component landed on the last painted frame. */
 	rects: Map<Component, Rect>;
 	/**
@@ -111,6 +113,12 @@ export interface State {
 	 */
 	covers: Map<object, () => void>;
 	/**
+	 * The owners that hold the prompt's rows out of the dock (`holdPrompt`). It lives with the tree,
+	 * so it survives a `/reload`: a consumer that holds again under the same owner keeps one hold,
+	 * and a release taken before the reload still removes its owner's hold.
+	 */
+	promptHolds: Set<string>;
+	/**
 	 * pi's theme, for the separators' colours. `ui.theme` is pi's live proxy, so one capture
 	 * follows `/theme`; the host's surfaces hand it over when a window context is current.
 	 */
@@ -124,6 +132,8 @@ const STATE = Symbol.for("pi.neo-pi.windows.v3");
 export function state(): State {
 	const s = sharedState(STATE, createState);
 	if (s.session.kind === undefined) migrate(s);
+	// A state stored before owner holds keeps its tree: give it the set in place.
+	if (!(s.promptHolds instanceof Set)) s.promptHolds = new Set<string>();
 	return s;
 }
 
@@ -203,6 +213,7 @@ function createState(): State {
 		footer,
 		separators: true,
 		covers: new Map(),
+		promptHolds: new Set(),
 		coverListeners: new Set(),
 		pending: new Set(),
 	};

@@ -18,7 +18,7 @@ import {
 	UserMessageComponent,
 } from "@earendil-works/pi-coding-agent";
 import type { Component, Container, MarkdownTheme, StackEntry, TUI, TuiMouseEvent, TuiMouseEventResult } from "@earendil-works/pi-tui";
-import { TuiAltScreen } from "@earendil-works/pi-tui";
+import { Container as PiContainer, ScrollView, TuiAltScreen } from "@earendil-works/pi-tui";
 import type { ChildLinesRecord } from "./children.ts";
 import { type Target, target } from "./patch.ts";
 
@@ -198,6 +198,35 @@ export interface InteractiveToolInternals {
 	/** pi's Mermaid transformer and every extension's. Reads the session. */
 	getMarkdownTransformers(): MarkdownTransformer[];
 }
+
+/** The private `InteractiveMode` state a layer on `addMessageToChat` reads. */
+export interface InteractiveChatInternals {
+	/** The chat transcript container; a message component is appended here. */
+	chatContainer: Container;
+}
+
+/** The message fields entry resolution reads, whichever pi message role carries them. */
+export interface ChatMessageInternals {
+	role?: string;
+	content?: unknown;
+	customType?: string;
+	display?: boolean;
+	details?: unknown;
+	summary?: string;
+	tokensBefore?: number;
+	command?: string;
+}
+
+/**
+ * Builds pi's component for one message and appends it to the chat. A layer records the message
+ * object for each component the call adds; pi sets `messageId` only on a rebuild from the session.
+ * `neo-pi.messages` owns this target.
+ */
+export const interactiveAddMessageToChat = target<InteractiveChatInternals, [message: ChatMessageInternals, options?: { messageId?: string; timestamp?: string }], void>({
+	id: "InteractiveMode.addMessageToChat",
+	host: () => InteractiveMode.prototype,
+	key: "addMessageToChat",
+});
 
 /**
  * The renderers the session log draws a tool call with, registered resolvers included.
@@ -401,6 +430,34 @@ export interface LayoutBoxInternals {
 	scrollView?: object;
 	scrollContentLines?: readonly string[];
 }
+
+/**
+ * pi-tui 1.11's private symbol on `Container` that renders the children into their kept child
+ * lines. `neo-pi.attach` layers on it to insert attached rows between the kept entries, leaving
+ * the container's own `children` untouched.
+ */
+const containerChildLinesKey: PropertyKey =
+	Object.getOwnPropertySymbols(PiContainer.prototype).find((symbol) => symbol.description === "renderChildLines") ?? Symbol("renderChildLines");
+
+/**
+ * A container's line assembly: `Container[RENDER_CHILD_LINES](width)` returns the kept child
+ * lines. The layer returns a record with the attached rows added after their cell's entry.
+ */
+export const containerRenderChildLines = target<Container, [width: number], ChildLinesRecord>({
+	id: "Container.renderChildLines",
+	host: () => PiContainer.prototype,
+	key: containerChildLinesKey,
+});
+
+/**
+ * A scroll view's layout update, after it measured the content and viewport and before the frame
+ * paints. `neo-pi.focus` layers on it to scroll new or grown attached rows into view.
+ */
+export const scrollViewUpdateLayout = target<ScrollView, [contentHeight: number, viewportHeight: number, requestRender: () => void], void>({
+	id: "ScrollView.updateLayout",
+	host: () => ScrollView.prototype,
+	key: "updateLayout",
+});
 
 /**
  * A `Container`'s private record of its last render, which `neo-pi.copy` walks to find the
@@ -608,6 +665,7 @@ export const staticTargets: Target<any, any, any>[] = [
 	sessionSystemPrompt,
 	sessionReload,
 	interactiveInit,
+	interactiveAddMessageToChat,
 	interactiveToolDefinition,
 	showTreeSelector,
 	showSessionSelector,
@@ -623,6 +681,8 @@ export const staticTargets: Target<any, any, any>[] = [
 	layoutMouseDispatch,
 	sgrMouseParse,
 	tuiApplyLineResets,
+	containerRenderChildLines,
+	scrollViewUpdateLayout,
 	tuiPrepareTextLine,
 	tuiStart,
 	tuiSetLayoutRoot,

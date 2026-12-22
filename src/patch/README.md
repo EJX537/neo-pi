@@ -73,6 +73,10 @@ the parent's method as it is at call time. A later patch on the parent still run
 | `AssistantMessageComponent.updateContent` | `neo-pi.blocks` (0); extensions register splitters through `registerBlockSplitter` instead |
 | `TuiAltScreen.getSelectionColumns` | `neo-pi.copy` (10), `neo-pi.copy.table` (0) |
 | `TuiAltScreen.getActiveSelectionText` | `neo-pi.copy.table` (0), `neo-pi.copy` (-10) |
+| `TuiAltScreen.doRender` | `neo-pi.copy` (-10), `neo-pi.focus` (-20) |
+| `ScrollView.updateLayout` | `neo-pi.focus` (0) |
+| `Container.renderChildLines` | `neo-pi.attach` (0) |
+| `InteractiveMode.addMessageToChat` | `neo-pi.messages` (0) |
 
 Splitters run highest `priority` first: neo-pi's code fences and tables (10), then mermaid's
 diagrams (0).
@@ -96,7 +100,10 @@ from its raw name; the thinking label is pi's own Markdown transformer, not a pa
 `session-tree` (`showTreeSelector`) and `session-resume` (`showSessionSelector`), which replace pi's
 pickers and call `next` to fall back to them, `neo-pi/reload` (owner `neo-pi.reload-hold`: the
 refusal on `InteractiveMode.handleReloadCommand` and `AgentSession.reload` while a reload hold is
-active), `input-enhanced/early-mount`, `neo-pi/wheel` (owner `neo-pi.wheel`), and
+active), `input-enhanced/early-mount`, `neo-pi/wheel` (owner `neo-pi.wheel`), `neo-pi/focus` (owner `neo-pi.focus`: the tint on
+`TuiAltScreen.applySearchHighlights`, and the scroll settle on `TuiAltScreen.doRender` and
+`ScrollView.updateLayout`), `neo-pi/attach` (owner `neo-pi.attach`: `Container.renderChildLines`),
+`neo-pi/messages` (owner `neo-pi.messages`: `InteractiveMode.addMessageToChat`), and
 `neo-pi/windows` (owner `neo-pi.windows`: `TuiAltScreen.setLayoutRoot`, plus the painted frame on
 `TuiAltScreen.applySearchHighlights`, where it reads each window's place and size), and
 `neo-pi/interactive.ts` (owner `neo-pi.interactive`: `InteractiveMode.init`, which keeps the

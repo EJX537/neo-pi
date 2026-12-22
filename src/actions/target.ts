@@ -10,7 +10,9 @@
 
 import type { Component, TuiAltScreen } from "@earendil-works/pi-tui";
 import { cellTypeOf } from "../cells/index.ts";
+import { SESSION } from "../defaults/cells.ts";
 import { isMargin, layoutRootOf, locate } from "../host/locate.ts";
+import { getModes } from "../host/surfaces.ts";
 import { state as windowState } from "../windows/state.ts";
 import type { Anchor } from "./menu.ts";
 
@@ -67,6 +69,22 @@ export function cursorCell(target: Component | undefined): Component | undefined
 		if (found) return menuCell(found);
 	}
 	return menuCell(target);
+}
+
+/**
+ * The transcript cell under the session cursor: the innermost registered cell below the focused
+ * target when one exists, else the target itself, which is a cell the cursor can rest on even when
+ * no kind is registered for it. Undefined outside fullscreen, or when the session cursor rests on
+ * no cell. `keys.subscribe` reports each move while the session context is current.
+ */
+export function sessionCell(): Component | undefined {
+	const target = getModes()?.target(SESSION);
+	if (!target) return undefined;
+	for (const child of drawn(target)) {
+		const found = innermost(child, registered);
+		if (found) return found;
+	}
+	return target;
 }
 
 /**

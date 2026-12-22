@@ -16,7 +16,20 @@ const { check: test, checkAsync, finish } = createReporter();
 const WIDTH = 40;
 const piPatch = await jiti.import(new URL("../src/patch/index.ts", import.meta.url).pathname);
 const cells = await jiti.import(new URL("../src/cells/index.ts", import.meta.url).pathname);
-const { cursorCell, menuCell } = await jiti.import(new URL("../src/actions/target.ts", import.meta.url).pathname);
+const { cursorCell, menuCell, sessionCell } = await jiti.import(new URL("../src/actions/target.ts", import.meta.url).pathname);
+const { surfaces } = await jiti.import(new URL("../src/host/surfaces.ts", import.meta.url).pathname);
+
+/** `sessionCell` reads the running host's modes api: stand one in whose session target is `cell`. */
+function cursorAt(cell) {
+	const shared = surfaces();
+	const before = shared.api;
+	shared.api = { target: () => cell };
+	try {
+		return sessionCell();
+	} finally {
+		shared.api = before;
+	}
+}
 
 const outer = new agent.UserMessageComponent("outer message");
 const inner = new agent.UserMessageComponent("inner message");
@@ -739,7 +752,7 @@ test("a right-click opens the menu at the pointer row, even on a blank margin ro
 	closeMenu();
 });
 
-const { publish } = await jiti.import(new URL("../src/host/surfaces.ts", import.meta.url).pathname);
+const { publish, subscribe } = await jiti.import(new URL("../src/host/surfaces.ts", import.meta.url).pathname);
 /** Where neo-pi's host puts the cursor: a cell of the session, in normal mode. */
 const cursorOn = (target) =>
 	publish({
@@ -764,6 +777,7 @@ test("the cursor's cell is the innermost registered cell: the code block, not th
 	const cell = cursorCell(message);
 	assert.notEqual(cell, message, "the reply is not the cursor's cell");
 	assert.equal(cells.cellTypeOf(cell)?.kind, "code", "the code block is");
+	assert.equal(cursorAt(message), cell, "the cursor cell is the same innermost cell");
 });
 
 test("a one-block reply is one cell, and the block drawn inside it takes the cursor", () => {
@@ -776,6 +790,7 @@ test("a one-block reply is one cell, and the block drawn inside it takes the cur
 	const cell = cursorCell(message);
 	assert.notEqual(cell, message, "the reply is not the cursor's cell");
 	assert.equal(cells.cellTypeOf(cell)?.kind, "code", "the block inside it is");
+	assert.equal(cursorAt(message), cell, "the cursor cell is the same innermost block");
 });
 
 test("the pointer and the cursor resolve their cells independently", () => {
@@ -791,6 +806,36 @@ test("the pointer and the cursor resolve their cells independently", () => {
 	assert.equal(openMenuCount(), 1, "the right-click opens the cell under the pointer");
 	assert.equal(menuPlacement().row, secondTop + 1, "anchored at the pointer row");
 	assert.equal(cursorCell(first), first, "the cursor keeps its own cell");
+});
+
+test("sessionCell returns the cursor's cell even when no kind is registered for it", () => {
+	root.clear();
+	const message = assistant("Prose.\n\n| a | b |\n| --- | --- |\n| 1 | 2 |\n");
+	root.addChild(message);
+	const split = replyBlocks(message);
+	const table = split.find((block) => cells.cellTypeOf(block)?.kind === "table");
+	const prose = split.find((block) => block !== table);
+	assert.ok(table, "the table split out");
+	assert.ok(prose, "the prose block is a cell of its own");
+	assert.equal(cursorAt(table), table, "a registered cell is returned");
+	assert.equal(cursorAt(prose), prose, "a block with no registered kind is returned too");
+	const status = new tui.Text("status row");
+	assert.equal(cursorAt(status), status, "a childless cell is returned");
+	assert.equal(cursorAt(undefined), undefined, "no cursor has no cell");
+});
+
+test("keys.subscribe reports cursor target changes and its disposer ends the subscription", () => {
+	const seen = [];
+	const first = new agent.UserMessageComponent("sub first");
+	const second = new agent.UserMessageComponent("sub second");
+	const third = new agent.UserMessageComponent("sub third");
+	publish(undefined);
+	const off = subscribe((state) => seen.push(state?.target));
+	cursorOn(first);
+	cursorOn(second);
+	off();
+	cursorOn(third);
+	assert.deepEqual(seen, [undefined, first, second], "each target change is reported once, and nothing after the disposer");
 });
 
 await checkAsync("`.` opens the cursor cell's menu at its first content row; the menu commands move, pick and close it", async () => {

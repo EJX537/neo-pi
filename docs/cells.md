@@ -98,7 +98,7 @@ release ??= neo.cells.registerCellAction("code", "run", (cell) => {
 The same id replaces the action in place, so a reload re-registers rather than stacks.
 `../pi-subagent-systems/src/client/extension/cells.ts` adds `stop`, `watch`, `steer`, `apply`, `discard`
 and `continue` to the `tool` kind this way. Adding an action does not bind a key: the
-owner registers the command, so dynamic-bash-cell registers `cell.run` and the `r` key itself.
+owner registers the command, so dynamic-bash-cell registers `cell.run` itself, and binds no key.
 
 ### `isCell` and `messageOf`
 
@@ -124,6 +124,49 @@ The classes are `UserMessageComponent`, `AssistantMessageComponent`,
 (matched by class name). An assistant message counts as its blocks only with
 two or more that drew a row, and a `MouseRegion` wrapper around a block is unwrapped
 first. `../session-tree/src/extension/entry-keys.ts` uses both to map a cell to an entry.
+
+### The cell under the cursor, and its entry
+
+`neo.cells.sessionCell()` and `neo.cells.entryOf(cell)` connect the session cursor to a
+session entry.
+
+| Member | File | Answers |
+| --- | --- | --- |
+| `sessionCell()` | `src/actions/target.ts` | the cell under the session cursor: the innermost registered cell below the focused target, else the target itself, which can be a cell with no registered kind. `undefined` outside fullscreen, or when the cursor rests on no cell. `keys.subscribe` reports each move |
+| `entryOf(cell)` | `src/cells/entries.ts` | the id of the session entry behind `cell`, or `undefined` when none can be told |
+
+A block resolves through its message: an assistant block through the assistant message that
+holds it, a tool cell through the assistant entry that holds its call, and a bash execution cell
+through its `bashExecution` entry by `messageId` on a rebuilt component, or by its place among
+the same command's cells and entries while live. Other cells return `undefined`.
+
+pi sets `messageId` on components it rebuilds from the session. A message added live has none,
+so the layer on `InteractiveMode.addMessageToChat` (`src/patch/messages.ts`, owner
+`neo-pi.messages`) records the message object and entry id behind each component it adds; the
+records live on `globalThis` under `pi-neo-pi/messages.v1`.
+
+### Attaching rows below a cell
+
+`neo.ui.attachBelow(cell, component)` draws `component`'s rows directly after `cell`'s rows
+in the transcript, at the transcript's width. The rows are not cells: the chat's `children`
+stay pi's, `isCell` is false for the component, and the cell cursor skips the rows.
+
+```ts
+const handle = neo.ui.attachBelow(cell, component);   // AttachHandle
+handle.close();   // removes the rows; harmless twice
+```
+
+One attachment exists per cell: attaching again to the same cell replaces the first, and the
+earlier handle's `close` does nothing. Attachments on different cells coexist. An attachment
+ends when its cell leaves the transcript. Rows that grow scroll into view. The cell matches a
+container entry that is the cell itself or a single-child wrapper (`child` field), such as pi's
+`MouseRegion` around a thinking block. Outside fullscreen, and before pi-tui 1.11,
+`attachBelow` does nothing and returns a handle whose `close` does nothing.
+
+The layer sits on `Container[RENDER_CHILD_LINES]` (`src/host/attach.ts`, owner
+`neo-pi.attach`) and returns the same wrapped child-lines record while the base record and every
+attachment's lines array stay unchanged. Its registry and host live on `globalThis` under
+`neo-pi.attach.v1`.
 
 ## The menu
 

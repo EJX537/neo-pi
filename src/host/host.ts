@@ -25,6 +25,7 @@ import { type Diagnostic, defaultTimeouts, type Timeouts, type HelpNode, Machine
 import { gateEditorCursor } from "./editor-cursor.ts";
 import { closeAutocomplete } from "./autocomplete.ts";
 import { renderConsumedKey } from "./immediate.ts";
+import { clearAttachHost, setAttachHost } from "./attach.ts";
 import { Focus } from "./focus.ts";
 import { Hint } from "./hint.ts";
 import { replaceJumpHint } from "./jump-hint.ts";
@@ -39,6 +40,8 @@ export class Host implements ModesApi {
 	private editor: Editor | undefined;
 	/** Removes the cursor gate from the editor it was installed on. */
 	private ungateCursor: (() => void) | undefined;
+	/** Identifies this host in the attachment registry. */
+	private readonly attachOwner = {};
 	/** Restores the jump-to-latest label on the renderer it was installed on. */
 	private unjumpHint: (() => void) | undefined;
 	private cursorShown: boolean | undefined;
@@ -68,6 +71,7 @@ export class Host implements ModesApi {
 				region: this.surfaceFor(context)?.region?.(this.host()),
 			};
 		}, (message) => this.report("keys", [{ level: "warning", message }]));
+		setAttachHost(this.attachOwner, { tui });
 	}
 
 	target(context = this.machine.position().context): Component | undefined {
@@ -258,6 +262,7 @@ export class Host implements ModesApi {
 	}
 
 	stop(): void {
+		clearAttachHost(this.attachOwner);
 		this.ungateCursor?.();
 		this.ungateCursor = undefined;
 		this.unjumpHint?.();
