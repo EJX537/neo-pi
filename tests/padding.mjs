@@ -2,7 +2,7 @@
  * neo-pi selection: a cell's top-level padding must not reach the highlight or the copy.
  *
  * "Top-level padding" is the blank row or bar row a cell's outer component adds above and below its
- * content: pi's `Markdown` and `Box` padding rows, the rows tool-display's user box adds around the
+ * content: pi's `Markdown` and `Box` padding rows, the bar rows tool-display's user box adds around the
  * message, and the spacer row `AssistantMessageComponent` puts before its first block.
  *
  * Run from the extensions directory:
@@ -58,8 +58,7 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
 
 /**
  * A fullscreen pi with neo-pi-code-cell, tool-display's user box and neo-pi loaded, as the copy
- * suite boots it. The user box matters here: its bar rows and margin row are padding a selection
- * shows.
+ * suite boots it. The user box matters here: its bar rows are padding a selection shows.
  */
 async function boot({ columns = 40, rows = 30 } = {}) {
 	const terminal = {
@@ -262,10 +261,10 @@ await checkAsync("P3 a drag that starts on the user box's padding row does not p
 		const { chat, tui } = await boot({ columns: width });
 		chat.addChild(user("hello world"));
 		draw(tui);
-		// Content rows: 0 is the box's top margin, 1 and 3 its padding rows, 2 the text.
-		const copy = drag(tui, [2, 1], [8, 2]);
+		// Content rows: 0 and 2 are the box's padding rows, 1 the text.
+		const copy = drag(tui, [2, 0], [8, 1]);
 		const rows = rowsOf(painted(tui));
-		if (rows.includes(1) || rows.includes(3) || copy !== "hello") {
+		if (rows.includes(0) || rows.includes(2) || copy !== "hello") {
 			leaks.push(`${width} cols: painted rows ${JSON.stringify(rows)}, copy ${JSON.stringify(copy)}`);
 		}
 		tui.clearTextSelection();
@@ -294,7 +293,7 @@ await checkAsync("P5 a selection of only the user box's bar row copies and paint
 		const { chat, tui } = await boot({ columns: width });
 		chat.addChild(user("hello world"));
 		draw(tui);
-		tripleClick(tui, 8, 1);
+		tripleClick(tui, 8, 0);
 		const copy = tui.getActiveSelectionText() ?? "";
 		const rows = rowsOf(painted(tui));
 		if (copy !== "" || rows.length > 0) leaks.push(`${width} cols: copy ${JSON.stringify(copy)}, painted rows ${JSON.stringify(rows)}`);
@@ -393,12 +392,12 @@ await checkAsync("P10 a selection that starts in a cell's left margin skips it",
 		chat.addChild(new piTui.Spacer(1));
 		chat.addChild(new piTui.Markdown("padded Y", 1, 1, mdTheme()));
 		draw(tui);
-		// Content rows 0..3 are the box, 4 the spacer, 5..7 the Markdown; the box's text is row 2.
-		const box = select(tui, 2, 2, { colTo: width - 1 });
-		const boxStart = painted(tui).find((mark) => mark.row === 2)?.start;
+		// Content rows 0..2 are the box, 3 the spacer, 4..6 the Markdown; the box's text is row 1.
+		const box = select(tui, 1, 1, { colTo: width - 1 });
+		const boxStart = painted(tui).find((mark) => mark.row === 1)?.start;
 		if (box !== "hello world" || boxStart !== 4) leaks.push(`${width} cols: box copy ${JSON.stringify(box)} start ${boxStart}`);
-		const markdown = select(tui, 6, 6, { colTo: width - 1 });
-		const markdownStart = painted(tui).find((mark) => mark.row === 6)?.start;
+		const markdown = select(tui, 5, 5, { colTo: width - 1 });
+		const markdownStart = painted(tui).find((mark) => mark.row === 5)?.start;
 		if (markdown !== "padded Y" || markdownStart !== 1) leaks.push(`${width} cols: markdown copy ${JSON.stringify(markdown)} start ${markdownStart}`);
 	}
 	assert.deepEqual(leaks, [], `a margin column holds no content:\n       ${leaks.join("\n       ")}`);
