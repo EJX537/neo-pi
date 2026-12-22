@@ -447,6 +447,7 @@ export const containerRenderChildLines = target<Container, [width: number], Chil
 	id: "Container.renderChildLines",
 	host: () => PiContainer.prototype,
 	key: containerChildLinesKey,
+	since: "1.11.0",
 });
 
 /**

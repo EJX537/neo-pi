@@ -72,7 +72,7 @@ extension on its own still has the api a real process would have.
 
 ## Unstable areas
 
-neo-pi is at 0.1.1, and any release may break the api. These areas are unstable:
+neo-pi is at 0.1.2, and any release may break the api. These areas are unstable:
 
 - **`windows`** and its types (`Buf`, `LineBuf`, `ComponentBuf`, `Win`, `OpenConfig`,
   `FloatConfig`, `Layout`): the buffer types, the float options and the built-in buffers.
@@ -401,7 +401,7 @@ The shapes, the layer order on shared targets and the list of users are in
 | --- | --- |
 | `npm run check` | `tsc --noEmit` over `src/` |
 | `npm test` | every suite under `tests/`, one process each; `node scripts/test.mjs windows keys` runs the suites named |
-| `npm run check:patches` | every target in `src/patch/targets.ts` still resolves on this pi |
+| `npm run check:patches` | every target in `src/patch/targets.ts` still resolves on this pi, except one whose `since` names a later pi |
 
 The suites load neo-pi through jiti with pi's own alias map, from `tests/harness.mjs`. Two
 variables change what they run against:

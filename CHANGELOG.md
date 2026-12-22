@@ -1,8 +1,11 @@
 # Changelog
 
-## Unreleased
+## 0.1.2
 
-Primitives for an editor at a transcript cell. Nothing breaks.
+Primitives for an editor at a transcript cell. The api does not break.
+
+- **pi 1.10.0 is the minimum.** `piVersions.min` moves from 1.8.0 to 1.10.0. An older pi still
+  loads neo-pi, and gets the version warning.
 
 - **`cells.sessionCell()`** returns the cell under the session cursor, also a cell with no
   registered kind. `keys.subscribe` already reports each move.

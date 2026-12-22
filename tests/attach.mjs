@@ -5,7 +5,7 @@
 import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { createReporter, jiti, loadExtension, PI, TUI_ENTRY } from "./harness.mjs";
+import { createReporter, jiti, loadExtension, needsPi, PI, piAtLeast, TUI_ENTRY } from "./harness.mjs";
 
 const piTui = await import(TUI_ENTRY);
 const agent = await import(PI + "/@earendil-works/pi-coding-agent/dist/index.js");
@@ -13,7 +13,13 @@ const themeModule = await import(PI + "/@earendil-works/pi-coding-agent/dist/mod
 const theme = themeModule.getThemeByName("catppuccin-mocha") ?? themeModule.getThemeByName("dark");
 themeModule.setThemeInstance(theme);
 process.env.PI_CODING_AGENT_DIR = mkdtempSync(tmpdir() + "/neo-pi-attach-");
-const { check: test, finish } = createReporter();
+const { check, finish } = createReporter();
+/** A check of drawn rows, which need pi-tui 1.11. */
+const test = (name, fn) =>
+	check(name, () => {
+		needsPi("1.11.0");
+		fn();
+	});
 const api = await jiti.import(new URL("../src/api/index.ts", import.meta.url).pathname);
 const attach = await jiti.import(new URL("../src/host/attach.ts", import.meta.url).pathname);
 const { isCell } = await jiti.import(new URL("../src/defaults/cells.ts", import.meta.url).pathname);
@@ -120,6 +126,20 @@ class Box {
 const screenText = () => frame().map((line) => piTui.stripTerminalSequences(line));
 const topOf = (component) => modes.contentSpan(component)?.top;
 const closeAll = [];
+
+if (!piAtLeast("1.11.0")) {
+	check("before pi 1.11 attachBelow draws nothing and its close does nothing", () => {
+		const component = new Box(["unsupported rows"]);
+		const handle = attach.attachBelow(cells[4], component);
+		tui.requestRender();
+		frame();
+		assert.equal(topOf(component), undefined);
+		assert.equal(component.widths.length, 0, "the component is not rendered");
+		assert.equal(attach.attachmentOf(cells[4]), undefined);
+		handle.close();
+		frame();
+	});
+}
 
 test("attach draws the component's rows directly after the cell's rows, at the transcript width", () => {
 	const cell = cells[4];
@@ -422,7 +442,7 @@ test("attachments on different cells coexist and close independently", () => {
 	assert.equal(topOf(second), undefined);
 });
 
-test("outside fullscreen attachBelow does nothing and its close does nothing", () => {
+check("outside fullscreen attachBelow does nothing and its close does nothing", () => {
 	for (const handle of closeAll) handle.close();
 	handlers.get("session_shutdown")({}, ctx);
 	const component = new Box(["outside rows"]);

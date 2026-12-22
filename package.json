@@ -1,6 +1,6 @@
 {
 	"name": "neo-pi",
-	"version": "0.1.1",
+	"version": "0.1.2",
 	"license": "MIT",
 	"type": "module",
 	"description": "A modal, neovim-style layer for pi's TUI, and an API other extensions build on. Preserves pi's default behavior.",
@@ -25,7 +25,7 @@
 		"CHANGELOG.md"
 	],
 	"piVersions": {
-		"min": "1.8.0",
+		"min": "1.10.0",
 		"max": "1.11.0"
 	},
 	"exports": {

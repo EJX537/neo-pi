@@ -22,6 +22,8 @@ export interface Target<This = unknown, Args extends unknown[] = unknown[], R = 
 	readonly accessor?: "get";
 	/** Stands in for the method when the host has none, so a layer can add behaviour to it. */
 	readonly fallback?: (this: This, ...args: Args) => R;
+	/** The pi version that added the method. Only `check:patches` reads it, to accept its absence before that. */
+	readonly since?: string;
 	/** Type-only: carries the method signature. Never set. */
 	readonly signature?: (this: This, ...args: Args) => R;
 }
@@ -47,6 +49,7 @@ export function target<This, Args extends unknown[], R>(spec: {
 	key: PropertyKey;
 	accessor?: "get";
 	fallback?: (this: This, ...args: Args) => R;
+	since?: string;
 }): Target<This, Args, R> {
 	return spec;
 }

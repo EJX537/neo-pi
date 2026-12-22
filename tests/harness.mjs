@@ -8,7 +8,7 @@
  * `node_modules` of a directory above it when an npm workspace hoisted them there.
  */
 
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -29,6 +29,15 @@ export const PI = findPi();
 
 if (!existsSync(join(PI, "@earendil-works/pi-coding-agent"))) {
 	throw new Error(`pi is missing from ${PI}: run npm install, or set PI_NODE_MODULES`);
+}
+
+const PI_VERSION = JSON.parse(readFileSync(join(PI, "@earendil-works/pi-coding-agent/package.json"), "utf8")).version;
+
+/** Whether the pi under test is `version` (`major.minor.patch`) or later. A pre-release counts as its version. */
+export function piAtLeast(version) {
+	const [a, b] = [PI_VERSION, version].map((text) => text.split(/[-+]/)[0].split(".").map(Number));
+	const at = a.findIndex((part, i) => part !== b[i]);
+	return at === -1 || a[at] > b[at];
 }
 
 const { createJiti } = await import(`${PI}/jiti/lib/jiti.mjs`);
@@ -75,11 +84,16 @@ export const consumer = (path) => {
 	return join(CONSUMERS, path);
 };
 
-/** Thrown by `needsConsumers()`: the reporter counts the check as skipped, not failed. */
+/** Thrown by `needsConsumers()` and `needsPi()`: the reporter counts the check as skipped, not failed. */
 class Skip extends Error {
-	constructor() {
-		super("needs NEO_PI_CONSUMERS");
+	constructor(needs = "NEO_PI_CONSUMERS") {
+		super(`needs ${needs}`);
 	}
+}
+
+/** Skip the current check on a pi older than `version`. */
+export function needsPi(version) {
+	if (!piAtLeast(version)) throw new Skip(`pi ${version}`);
 }
 
 /** Skip the current check unless `NEO_PI_CONSUMERS` is set. */
