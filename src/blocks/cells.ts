@@ -2,8 +2,8 @@
  * The blocks neo-pi splits out of an assistant reply: top-level code fences, drawn by the
  * registered code renderer, and top-level GFM tables, drawn by `TableBlock`. Each is a cell of its
  * own, so the extensions that work on cells pick them up: neo-pi opens its action menu on them, copies them (its `copy/` layer, from the source text, row layout and content
- * columns a block declares through `neo-pi/copy`), and dynamic-bash-cell supplies the run action a shell
- * block offers.
+ * columns a block declares through `neo.copy`), and an extension can add an action, such as running a
+ * shell block.
  *
  * A fence is a cell only while an extension draws it (`registerCodeRenderer`). With no renderer,
  * the fences stay inside pi's `Markdown` and pi draws them as it always has; tables still split.
@@ -27,7 +27,7 @@ export function installBlockCells(): () => void {
 	registerCell(TableBlock.prototype, TABLE_CELL);
 	return registerBlockSplitter({
 		id: "neo-pi.blocks.cells",
-		// Before mermaid: the blocks here are keyed on pi's own children, which keep their identity.
+		// Before splitters at the default priority: the blocks here are keyed on pi's own children, which keep their identity.
 		priority: 10,
 		split: ({ markdown }) => splitCells(markdown),
 	});

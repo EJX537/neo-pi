@@ -9,7 +9,7 @@
  * a whole line. `SELECTION_OFFSET` lets a wrapper that adds a frame say which child drew one of
  * its rows and how many columns it put in front, so the walk reaches the component behind a
  * frame instead of stopping at it. The symbols, not imports, carry the protocol: a renderer
- * (neo-pi-code-cell's code blocks, neo-pi's tables) and the pipeline never import each other,
+ * (an extension's code blocks, neo-pi's tables) and the pipeline never import each other,
  * and every module copy reads the same key.
  */
 

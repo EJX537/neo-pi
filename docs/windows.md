@@ -131,7 +131,7 @@ dialogs (`ctx.ui.select`, `confirm`, `input`, `editor`) replace the main editor 
   `editor` entry, so `status` holds `pendingMessages`, `status` and `widgetsAbove`, and `footer`
   holds `widgetsBelow` and `footer`.
 - The container names its entry while the slot is empty, which it is at pi's first frame when an
-  extension holds the stock editor back (`neo-pi-inline-editor/index.ts`), and while a dialog takes
+  extension holds the stock editor back, and while a dialog takes
   the slot. Without a live `InteractiveMode`, as in the tests, the entry that holds the main
   editor names it instead (`holdsPrompt` in `mount.ts`).
 - The `status` and `footer` stacks are built from pi's own entries, and each entry keeps its
@@ -493,8 +493,7 @@ what pi gets.
 | `button`, `wheelDelta`, `clickCount` | pi's own, from `TuiMouseEvent` |
 
 `y` and `row` differ only when the buffer draws more rows than the window has, and the
-window then scrolls. Type the hook's parameter as `TuiMouseEvent` if it never reads `row`:
-both real consumers do (`session-tree/src/extension/view.ts`, `session-resume/src/runtime.ts`).
+window then scrolls. Type the hook's parameter as `TuiMouseEvent` if it never reads `row`.
 
 | Return | pi gets the event | Effect on the current window |
 | --- | --- | --- |
@@ -713,8 +712,8 @@ drawPreview(entries, width, {
 
 - With default options, the rows and ranges are those of pi's log: the tests compare them with
   pi's own `renderSessionEntries`.
-- A tool call is drawn by the definition pi resolves for it, so cells from `dynamic-bash-cell`,
-  `tool-display` and `async-codemode` match the log.
+- A tool call is drawn by the definition pi resolves for it, so a cell an extension
+  draws matches the log.
 - Three renderers attach to the live session while they draw (`agent`, `resolve_subagent`,
   `workflow`), so `NEEDS_LOG` in `src/preview/entry.ts` draws those with pi's plain cell.
 - Every cell and custom message is drawn with `still()`, so no live slot is left behind and a
@@ -728,25 +727,16 @@ drawPreview(entries, width, {
 every resolver extensions registered, or `undefined` outside interactive mode, before pi has a
 session, or when pi no longer has the method.
 
-## Real consumers
+## A view that covers the screen
 
-| Extension | Opens its layout | Handles the mouse |
-| --- | --- | --- |
-| `session-tree/` | `src/extension/view.ts`: `rebuild` calls `openLayout(layoutSpec(spec, buffer), { cover: "screen" })`; the spec comes from `config.json` through `src/config.ts` | `src/extension/view.ts`: `treeMouse`, `previewMouse`, `barMouse` (returns `{ current: false }`) |
-| `session-resume/` | `src/runtime.ts`: `mount` calls `openLayout(spec, { cover: "screen" })`; the spec comes from `config.json` through `src/config.ts` | `src/runtime.ts`: `listMouse`, `mapMouse`, `previewMouse`, `barMouse` (returns `{ current: false }`) |
-
-Both create their buffers once and keep them across a close, call `bufRedraw` from one
-repaint function, subscribe with `on("WinClosed", …)`, and delete their buffers at
-`session_shutdown`. Both take the screen with `cover: "screen"`, so the bar owns the bottom row.
-
-`session-tree/src/preview.ts` and `session-resume/src/panes/preview.ts` call `drawPreview`;
-the second one draws tool calls as rows with `toolRow`, drops the blank rows above messages and
-summaries, and draws thinking as pi's hidden-thinking label unless its `previewThinking` config
-is true.
-
-`session-tree` also shows the pattern for a zoom, which neo-pi has no API for: `z` and `Z`
-close the layout and open a new one around the one pane, since a covering layout's screen
-token goes with the layout it came from.
+- Create the buffers once and keep them across a close. Delete them at `session_shutdown`.
+- Open the layout with `openLayout(spec, { cover: "screen" })`, so the view owns every row.
+- Call `bufRedraw` from one repaint function, and subscribe with `on("WinClosed", …)` to learn that
+  the user closed a pane.
+- Return `{ current: false }` from the mouse hook of a bar, so a click on it leaves the current pane.
+- neo-pi has no API for a zoom: close the layout and open a new one around the one pane. A covering
+  layout's screen token goes with the layout it came from.
+- For a compact preview, pass `drawPreview` a `toolCall` hook that returns `toolRow`.
 
 ## Pitfalls
 
@@ -769,8 +759,8 @@ token goes with the layout it came from.
 - **The hook is not the window's focus.** Only `true` from a `press` makes the window current.
   `{ current: false }`, and `true` from a `click` or a `wheel`, leave the current window alone.
 - **A layout handle does not outlive fullscreen.** Leaving fullscreen drops the tree, so a
-  handle with no window left is stale; `session-tree` checks `layout.wins().length === 0` and
-  treats the handle as gone.
+  handle with no window left is stale; check `layout.wins().length === 0` and
+  treat the handle as gone.
 - **A cover hides pi's messages.** A `notify`, a warning or a status written while a covering
   layout is open lands in the log, which is not drawn.
 - **A float's options are read every frame.** `layout` runs several times per frame, once per

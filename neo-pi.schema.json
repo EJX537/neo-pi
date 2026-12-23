@@ -26,7 +26,7 @@
 			"additionalProperties": false,
 			"properties": {
 				"fallbackTitle": {
-					"description": "The readable label and the glyph on a tool pi draws a title for from its raw name: pi alone draws `vcc_recall`, and this draws `VCC Recall` with its icon. Off leaves pi's raw name.",
+					"description": "The readable label and the glyph on a tool pi draws a title for from its raw name: pi alone draws `my_tool`, and this draws `My Tool` with its icon. Off leaves pi's raw name.",
 					"type": "boolean",
 					"default": true,
 					"examples": [true, false]

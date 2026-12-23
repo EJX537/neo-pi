@@ -7,8 +7,8 @@
  * `picker` rather than `normal` for that reason: the `*:normal` bindings of the native set
  * expect pi's prompt and transcript, and would take the picker's keys.
  *
- * The contexts are the place extensions layer on. `session-tree` and `session-resume` replace a
- * picker through a `neo-pi/patch` target and register child contexts for their panes, such as
+ * The contexts are the place extensions layer on. An extension replaces a picker
+ * through a `neo.patch` target and registers child contexts for its panes, such as
  * `{ id: "tree.preview", parent: "tree" }`. Panes run in `normal` mode, so both contexts support
  * it too: keys every pane shares go in `tree:normal` or `resume:normal`, and pi's own picker,
  * which opens in `picker` mode, never sees them.

@@ -3,7 +3,7 @@
  * so a block is split out at the same place pi would have drawn it.
  *
  * `splitFences` gives the prose, the fences and the tables in document order. Mermaid fences are
- * left to the mermaid extension, and a fence nested in a list or blockquote stays inside its
+ * left for an extension that draws diagrams, and a fence nested in a list or blockquote stays inside its
  * prose: splitting it out would break the surrounding block.
  */
 

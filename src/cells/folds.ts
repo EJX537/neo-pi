@@ -3,7 +3,7 @@
  * click reach the same `toggleAt`, so the two always agree.
  *
  * The rows are read from the containers' record of their last render, the same one the copy layer
- * walks, so a nested cell (a bash outline inside pi's tool cell) is measured without a layout.
+ * walks, so a nested cell (an outline inside pi's tool cell) is measured without a layout.
  */
 
 import type { Component } from "@earendil-works/pi-tui";

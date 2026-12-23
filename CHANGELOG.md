@@ -13,7 +13,7 @@ The api does not break.
   light its items, as `FoldList` does.
 - A click, or `enter`, in the open body of a `FoldList` item closes that item. It used to expand the
   whole cell. `enter` leaves the caret on the item's head.
-- A focusable float beside the transcript, such as `session-tree`'s timeline, no longer ties a mouse
+- A focusable float beside the transcript no longer ties a mouse
   selection to the screen: a drag in a table selects the block of cells, and any selection scrolls
   with its text.
 - A selected block of table cells is highlighted without the borders between its columns, as it was

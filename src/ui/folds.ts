@@ -45,7 +45,7 @@ export interface FoldItem {
 
 /**
  * A component that opens and closes the foldable items it draws, one row at a time. A click and a
- * key both come here, so the two always agree; an owner that keeps its open set (a bash outline)
+ * key both come here, so the two always agree; an owner that keeps its open set (an outline)
  * implements it too, and shifts the row into its list.
  */
 interface FoldTarget {

@@ -6,9 +6,9 @@
  *
  * pi's own message components are registered here, and the table block neo-pi splits out registers
  * itself with the splitter (`blocks/cells.ts`). Other extensions register their cells through
- * `neo-pi/cells`: neo-pi-code-cell its code blocks, mermaid its diagrams. An extension that cannot
- * draw the cell it acts on adds its action to the kind with `registerCellAction` instead: dynamic-bash-cell
- * the run action every `code` cell offers, behind its own `cell.run` command. The menu and the
+ * `neo.cells`, such as code blocks or diagrams. An extension that cannot
+ * draw the cell it acts on adds its action to the kind with `registerCellAction` instead,
+ * such as a run action every `code` cell offers behind a `cell.run` command. The menu and the
  * mouse press are pi-patch layers, which stay installed; a load replaces them by owner.
  */
 

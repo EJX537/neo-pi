@@ -115,8 +115,7 @@ let pressing: { x: number; y: number } | undefined;
 
 /**
  * Whether `overlay` is one of neo-pi's float windows and the press is outside it. A focusable float
- * is a capturing overlay to pi, but it is no dialog: one can stay open beside the transcript, as a
- * timeline on its edge does.
+ * is a capturing overlay to pi, but it is no dialog: one can stay open beside the transcript.
  */
 function isFloatAside(overlay: Component | undefined, { x, y }: { x: number; y: number }): boolean {
 	const float = overlay && windowState().floats.find((entry) => entry.win.view === overlay);
@@ -337,8 +336,8 @@ export function installTableSelection(): () => void {
 	// A copy of this module from before a `/reload` may have kept another shape here.
 	shared.anchored = undefined;
 
-	// pi anchors a press in screen rows while any overlay shows, non-capturing ones included (the
-	// subagent card, hover overlays). Such a selection has no scroll view, so tables ignore it, and
+	// pi anchors a press in screen rows while any overlay shows, non-capturing ones included (cards,
+	// hover overlays). Such a selection has no scroll view, so tables ignore it, and
 	// it stays on its screen rows while streamed output scrolls the transcript under it. During the
 	// press only capturing overlays count, and a float only where it is drawn; a modal overlay still
 	// keeps selection on the screen.

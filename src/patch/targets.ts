@@ -95,7 +95,7 @@ interface SessionInternals {
 
 /**
  * Diffs the prompt sections it builds against the transcript and returns undefined when nothing
- * changed. `pi-identity` rewrites the `preamble` section.
+ * changed.
  */
 export const sessionPreparePrompt = target<SessionInternals, [options: PromptOptions, messages?: unknown[]], SystemMessageUpdate | undefined>({
 	id: "AgentSession._preparePromptAndToolLoadout",
@@ -103,7 +103,7 @@ export const sessionPreparePrompt = target<SessionInternals, [options: PromptOpt
 	key: "_preparePromptAndToolLoadout",
 });
 
-/** The getter behind `ctx.getSystemPrompt()`. `pi-identity` swaps its `preamble`. */
+/** The getter behind `ctx.getSystemPrompt()`. */
 export const sessionSystemPrompt = target<SessionInternals, [], string>({
 	id: "AgentSession.systemPrompt (getter)",
 	host: () => AgentSession.prototype,
@@ -141,8 +141,8 @@ export interface SessionManagerInternals {
 
 /**
  * Rebuilds `byId`, the labels and `leafId` from `fileEntries`, and sets `leafId` to the last
- * entry: a caller restores the leaf after it. Read only; `session-tree` calls `original` after
- * it removes an aborted turn.
+ * entry: a caller restores the leaf after it. Read only: call it through `original`,
+ * after a change to `fileEntries`.
  */
 export const sessionBuildIndex = target<SessionManagerInternals, [], void>({
 	id: "SessionManager._buildIndex",
@@ -167,8 +167,8 @@ interface InteractiveInternals {
 }
 
 /**
- * Paints the first frame before extensions bind. `neo-pi-inline-editor.early-mount` empties the
- * editor slot around it, and `neo-pi-statusline.early-mount` the footer slot.
+ * Paints the first frame before extensions bind. An extension that replaces pi's
+ * editor or footer empties its slot around it, so pi's own does not flash.
  */
 export const interactiveInit = target<InteractiveInternals, [], Promise<void>>({
 	id: "InteractiveMode.init",
@@ -249,14 +249,14 @@ interface InteractivePickerInternals {
 	ui: TUI;
 }
 
-/** pi's tree picker: `/tree`, the `app.session.tree` key and the double `escape`. `session-tree` replaces it. */
+/** pi's tree picker: `/tree`, the `app.session.tree` key and the double `escape`. An extension may replace it. */
 export const showTreeSelector = target<InteractivePickerInternals, [initialSelectedId?: string], void>({
 	id: "InteractiveMode.showTreeSelector",
 	host: () => InteractiveMode.prototype,
 	key: "showTreeSelector",
 });
 
-/** pi's session picker: `/resume` and the `app.session.resume` key. `session-resume` replaces it. */
+/** pi's session picker: `/resume` and the `app.session.resume` key. An extension may replace it. */
 export const showSessionSelector = target<InteractivePickerInternals, [], void>({
 	id: "InteractiveMode.showSessionSelector",
 	host: () => InteractiveMode.prototype,
@@ -654,7 +654,7 @@ export const tuiPrepareKitty = target<AltScreenInternals, [screen: string[]], un
 });
 
 /**
- * Writes to the live terminal; `mermaid.debug` logs kitty commands. The one renderer target left
+ * Writes to the live terminal. The one renderer target left
  * on an instance, and it keeps running across a switch on its own: pi hands the new renderer the
  * same terminal.
  */
@@ -690,7 +690,7 @@ export const wheelScrollNext = (tui: TUI) =>
 
 const name = (proto: object) => (proto as { constructor?: { name?: string } }).constructor?.name || "Component";
 
-/** A registered cell's `render`, for extensions that draw on a cell kind (`tool-display`). */
+/** A registered cell's `render`, for extensions that draw on a cell kind. */
 export const componentRender = (proto: object) =>
 	target<Component, [width: number], string[]>({ id: `${name(proto)}.render`, host: () => proto, key: "render" });
 

@@ -354,7 +354,7 @@ and pi's own jiti, which `host/code-config.ts` resolves from `getPackageDir()` t
 | a dynamic import names a literal path | reports a concatenation and a template with a substitution rather than passing them |
 | another extension imports `neo-pi`, and nothing under it | refuses a relative path into `neo-pi/` and any `neo-pi/` subpath |
 | nothing outside `neo-pi/` names `assistantUpdateContent` or "`AssistantMessageComponent.updateContent`" | neo-pi owns that target; register a splitter instead |
-| `showTreeSelector` and `showSessionSelector` stay open | neo-pi only declares them, so `session-tree` and `session-resume` may layer on them |
+| `showTreeSelector` and `showSessionSelector` stay open | neo-pi only declares them, so an extension that replaces a picker may layer on them |
 
 The scan reads static imports and re-exports, `import()`, `require()`, `jiti.import`, a path
 held in a `const`, `let` or `var`, and a template literal without a substitution.
@@ -414,11 +414,8 @@ variables change what they run against:
 
 - `PI_NODE_MODULES=/path/to/node_modules` runs them against another pi build, such as a managed
   install under `~/.pi/agent/install/releases/<version>/node_modules`.
-- `NEO_PI_CONSUMERS=/path/to/extensions` names an extensions directory that holds neo-pi's
-  consumers. The checks that draw `tool-display`, `neo-pi-code-cell`, `session-tree`,
-  `neo-pi-statusline`, `dynamic-bash-cell`, `pi-subagent-systems` or `pi-workflows` through neo-pi
-  run only then. Without
-  it, they report as skipped.
+- `NEO_PI_CONSUMERS=/path/to/extensions` names a directory of extensions built on neo-pi. The
+  checks that draw one of them run only then. Without it, they report as skipped.
 
 | Suite | Area |
 | --- | --- |

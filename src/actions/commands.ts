@@ -4,8 +4,8 @@
  * cursor cell; the menu's own keys run its `menu.*` commands in the `menu.cell` context, and a key
  * looks the cell's actions up by id and runs the one it names.
  *
- * An extension that owns an action registers the command for it through the api: dynamic-bash-cell does
- * that for `cell.run`, whose code runs in dynamic-bash-cell's process. The commands here are the menu and
+ * An extension that owns an action registers the command for it through the api, such as
+ * `cell.run`, and its code runs in that extension. The commands here are the menu and
  * the copies neo-pi owns for its own kinds.
  */
 
@@ -46,8 +46,7 @@ const MENU_COMMANDS: Record<string, Command<PiHost>> = {
 };
 
 /**
- * `.` opens the actions of the cell under the caret in a message, else the cursor cell. `r`
- * runs a shell code block, which dynamic-bash-cell registers.
+ * `.` opens the actions of the cell under the caret in a message, else the cursor cell.
  * `y` copies the cell, and stays with the extension that owns it. `enter` and `shift+enter` are
  * bound by the native set, beside the keys that move the cursor.
  */

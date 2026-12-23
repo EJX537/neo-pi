@@ -1,6 +1,6 @@
 /**
  * Expanding and collapsing one cell: `enter` on the session's cursor cell, and `enter` inside a
- * message on the row the caret is on. A cell that folds items (a bash outline, a diff's places)
+ * message on the row the caret is on. A cell that folds items (an outline, a diff's places)
  * opens the item under the caret; it toggles the whole cell otherwise, and `shift+enter` always
  * toggles the whole cell. An item closed from inside its body leaves the caret on its head.
  *

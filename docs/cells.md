@@ -71,14 +71,14 @@ flash, and the menu and the `cell.*` commands await it.
 | `assistant` | `AssistantMessageComponent.prototype` | `copy`: the text blocks of `lastMessage`, thinking and tool calls left out |
 | `tool` | `ToolExecutionComponent.prototype` | nothing of its own. Only what an extension adds |
 | `custom` | `CustomMessageComponent.prototype` | `copy`: the message content, a string or its text blocks |
-| `code` | `CodeBlock.prototype`, from `../neo-pi-code-cell/` | `copy`: the block's `code`, plus whatever an extension adds |
+| `code` | the block an extension draws through `registerCodeRenderer` | `copy`: the block's `code`, plus whatever an extension adds |
 | `table` | `TableBlock.prototype`, from `src/blocks/cells.ts` | `copyMarkdown`, `copyTsv`, `copyCsv` |
 
 A copy whose text trims to nothing is dropped, so an empty cell offers nothing.
 `CellKind` names these six for documentation only: `registerCellAction` takes a plain
 `string`, and a kind no built-in knows offers only what extensions add to it.
-`../tool-display/src/skill/index.ts` registers a `skill` kind that way, and
-`../mermaid/index.ts` a `mermaid` kind with `menu: "above"`.
+An extension registers a kind of its own the same way, with `menu: "above"` when its cells draw
+terminal images under their first row.
 
 ### Adding an action to a kind
 
@@ -87,7 +87,7 @@ acts on. The factory returns `undefined` for a cell the action does not apply to
 returned function removes the action while it is still the one registered.
 
 ```ts
-// ../dynamic-bash-cell/run.ts: every code cell whose fence runs in a shell offers `run`.
+// Every code cell whose fence runs in a shell offers `run`.
 release ??= neo.cells.registerCellAction("code", "run", (cell) => {
   const { code, lang } = cell as unknown as CodeCell;
   const shell = shellFor(lang);
@@ -97,9 +97,8 @@ release ??= neo.cells.registerCellAction("code", "run", (cell) => {
 ```
 
 The same id replaces the action in place, so a reload re-registers rather than stacks.
-`../pi-subagent-systems/src/client/extension/cells.ts` adds `stop`, `watch`, `steer`, `apply`, `discard`,
-`continue` and `copyResult` to the `tool` kind this way. Adding an action does not bind a key: the
-owner registers the command, so dynamic-bash-cell registers `cell.run` itself, and binds no key.
+Adding an action does not bind a key: the extension that owns the action registers a command for it,
+such as `cell.run`, and binds a key if it wants one.
 
 ### `isCell` and `messageOf`
 
@@ -124,7 +123,7 @@ The classes are `UserMessageComponent`, `AssistantMessageComponent`,
 `CompactionSummaryMessageComponent`, and pi's unexported `CompactedHistoryNoticeComponent`
 (matched by class name). An assistant message counts as its blocks only with
 two or more that drew a row, and a `MouseRegion` wrapper around a block is unwrapped
-first. `../session-tree/src/extension/entry-keys.ts` uses both to map a cell to an entry.
+first. Use both to map a cell to an entry.
 
 ### The cell under the cursor, and its entry
 
@@ -239,9 +238,8 @@ caret moves up to the item's head.
 | --- | --- |
 | `tool` | `toggleFoldAt` on the row inside the renderer's own container, else flips the `expanded` flag a click flips |
 | `custom` | `toggleFoldAt` on the row, else flips `_expanded` |
-| `code` | `CodeBlock.toggle()`, and returns `false` |
-| `skill` | a folded section on the row, else the whole cell |
-| `user`, `assistant`, `table`, `mermaid` | nothing, so the key reports `No toggle for this <kind> cell` |
+| a kind an extension registers, `code` included | what its `CellType.toggle` does |
+| `user`, `assistant`, `table` | nothing, so the key reports `No toggle for this <kind> cell` |
 
 `toggleAtCursor(host, whole)` finds the innermost registered cell whose rows hold the
 caret's row, so a reply that is one code fence acts on the fence. Then it asks the kind.
@@ -268,15 +266,15 @@ that does it, so no extension patches `AssistantMessageComponent.updateContent`.
 `split({ component, markdown })` and an optional `onError`.
 
 ```ts
-// ../mermaid/pi/patch.ts, shortened.
-registerBlockSplitter({
-  id: "mermaid",
+// Draws diagram fences.
+neo.cells.registerBlockSplitter({
+  id: "my-diagrams",
   priority: 0,                      // after neo-pi's fences and tables, at priority 10
   split({ component, markdown }) {
-    if (settings().piMode === "off") return undefined;   // leave the child alone
+    if (!enabled()) return undefined;   // leave the child alone
     return splitDiagrams(markdown, component.isStreaming);
   },
-  onError(error) { runtime.notify?.(`pi-mermaid disabled, using built-in rendering: ${error}`); },
+  onError(error) { neo.notify(`diagrams are off: ${error}`, { kind: "warning" }); },
 });
 ```
 
@@ -293,7 +291,8 @@ priority 10, and it splits two things out of a reply.
 | Top-level code fences | only while an extension has called `registerCodeRenderer`. With no renderer, `mergeCode` folds every fence back into the prose and pi draws it as it always has |
 
 A fence nested in a list or a blockquote stays in its prose, since splitting it out would
-break the surrounding block, and a `mermaid` fence is left to the mermaid extension. While
+break the surrounding block, and a `mermaid` fence is left for an extension that draws
+diagrams. While
 a reply streams, `withoutPartialFence` drops a half-arrived closing fence, so the block
 does not flicker.
 
@@ -303,10 +302,9 @@ with a `CodeBlockSource`, and must return a `CodeBlockView`: a component with
 and calls `update` as the fence grows.
 
 ```ts
-// ../neo-pi-code-cell/code-block.ts
-return neo.cells.registerCodeRenderer((source) => new CodeBlock(source));
+neo.cells.registerCodeRenderer((source) => new CodeBlock(source));
 
-// ../neo-pi-code-cell/index.ts: the same prototype is what gives the block a menu and a toggle.
+// The same prototype is what gives the block a menu and a toggle.
 neo.cells.registerCell(CodeBlock.prototype, {
   kind: "code",
   actions: (cell) => neo.cells.cellActions("code", cell),
@@ -315,7 +313,7 @@ neo.cells.registerCell(CodeBlock.prototype, {
 ```
 
 What such a cell copies, and the columns it holds, come from the copy protocol:
-`TableBlock` declares `COPY_SELECTION` and `SELECTION_COLUMNS`, and `CodeBlock` declares
+`TableBlock` declares `COPY_SELECTION` and `SELECTION_COLUMNS`. A code block declares
 `SELECTION_ROWS` and `SELECTION_COLUMNS`.
 
 ## User cells
@@ -331,8 +329,8 @@ the rows a reader and a copy see.
 | `UserCellDraw` | `{ rows, columns? }`. `columns(line, rendered)` answers the content columns of a row |
 
 ```ts
-// ../tool-display/src/user-box/index.ts, shortened.
-registerUserCellRenderer((cell, width, theme) => {
+// Draws the message in a box.
+neo.cells.registerUserCellRenderer((cell, width, theme) => {
   const body = messageBody(cell);
   if (!body) return undefined;                  // leave this message to pi
   const box = barRows(body, Math.max(0, Math.floor(width)), theme);
@@ -387,7 +385,7 @@ symbol.
    the worked example, for pi's `Box`.
 
 ```ts
-// ../neo-pi-code-cell/code-block.ts, shortened. One unit per source line.
+// A code block: one unit per source line.
 [SELECTION_ROWS](rendered: readonly string[]): RowPlaces | undefined {
   const places = this.cache?.places;
   return places && places.length === rendered.length ? places : undefined;
@@ -415,7 +413,7 @@ component's lines stay the same between frames and pi never re-renders it to ani
 `dropLive(id)` ends one.
 
 ```ts
-// ../dynamic-bash-cell/index.ts: in render() while the command runs, then in update() when it ends.
+// In render() while the command runs, then in update() when it ends.
 spinner: running ? live(`${this.id}:spin`, spinner(this.onLiveChange)) : "",
 elapsed: running && startedAt !== undefined ? live(`${this.id}:time`, elapsed(startedAt, this.onLiveChange)) : "",
 dropLive(`${this.id}:spin`);
@@ -470,10 +468,7 @@ names where the code lives, not an import path.
 | `src/ui/tool-style.ts` | `registerTool`, `toolStyle`, `ToolStyle`, `ToolGlyph` | the look an extension registers for its own tools: a glyph, a label, or both, on `globalThis` |
 | `src/ui/view-repaint.ts` | `requestRepaint(tui, component?)` | repaints one component without re-rendering pi's screen. A plain `requestRender()` outside fullscreen, and for a component it cannot find |
 
-Other extensions already depend on these signatures. `cell-chrome.ts`, `tool-frame.ts` and
-`tool-glyph.ts` are used by most extensions that draw a tool cell, `folds.ts` by
-`../dynamic-bash-cell/` and `../tool-display/`, and `chips.ts` by `../neo-pi-code-cell/` and
-`../neo-pi-statusline/`.
+Other extensions depend on these signatures.
 
 ## Tool looks
 
@@ -481,13 +476,13 @@ neo-pi keeps a look per tool name: the glyph in the two-cell column before a too
 the label the transcript shows. pi's own tools and the shared bash kinds are built in; an
 extension that adds a tool registers its look at load, in the factory, so every surface that
 holds only the name draws it the same — its own cells, the compact preview, the fallback title,
-the subagent panel, a codemode call row:
+a panel that lists calls:
 
 ```ts
 import { neo } from "neo-pi";
 
-neo.ui.registerTool("task_write", {
-  label: "Tasks",
+neo.ui.registerTool("my_tool", {
+  label: "My Tool",
   glyph: { nerd: "\u{F0756}", plain: "☰", color: "accent" },
 });
 ```
@@ -532,7 +527,7 @@ of pi.
 - **Key blocks on the `Markdown` child.** pi reuses that child across a message's streamed
   updates, so a `WeakMap` keyed on it keeps a block's state. Rebuilding the block on every
   update loses an expanded code block and an opened fold.
-- **Priority runs high to low.** neo-pi's splitter sits at 10 and mermaid's at 0, so mermaid
+- **Priority runs high to low.** neo-pi's splitter sits at 10 and the default is 0, so another splitter
   sees the prose neo-pi left. A splitter that wants raw Markdown must register above 10.
 - **A fence is a cell only with a code renderer.** Without `registerCodeRenderer` the fences
   go back inside pi's `Markdown`, and no fence cell exists to act on.
@@ -550,5 +545,4 @@ of pi.
 
 `tests/actions.mjs` covers the menu, the commands and the toggles, `tests/focus.mjs` the
 highlight under the pointer and the fold items, `tests/cell-caret.mjs` the protocol columns, and
-`tests/live.mjs` the animated slots. The code block and the bash
-cell are tested with their own extensions.
+`tests/live.mjs` the animated slots.

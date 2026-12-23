@@ -1,6 +1,6 @@
 /**
  * Where a user message's rows sit in its text. When nothing redraws the message its `Markdown` child
- * answers for itself; when something does (tool-display's bar and marker), the message's rows are
+ * answers for itself; when something does (a user-cell renderer's bar and marker), the message's rows are
  * matched against the Markdown's logical lines, skipping the chrome in front of them.
  */
 

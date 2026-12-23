@@ -3,10 +3,9 @@
  * their content lives in private fields, so the views below name exactly the fields read.
  *
  * The `code` and `table` kinds are the blocks neo-pi draws itself: the table block it splits out
- * (`blocks/table.ts`), and the code block an extension supplies through `registerCodeRenderer`
- * (`neo-pi-code-cell` does). What a code block runs comes from the extension that runs it, which
- * adds it to the `code` kind with `registerCellAction` (dynamic-bash-cell's `run.ts`): a run appends an
- * entry to the chat. A kind's actions are the additions, then the copies its cells offer; the `tool`
+ * (`blocks/table.ts`), and the code block an extension supplies through `registerCodeRenderer`.
+ * What a code block runs comes from the extension that runs it, which
+ * adds it to the `code` kind with `registerCellAction`. A kind's actions are the additions, then the copies its cells offer; the `tool`
  * kind has no copies of its own, so a tool cell offers only what an extension adds to it.
  */
 

@@ -1,6 +1,6 @@
 /**
- * pi draws a tool without a `renderCall` from its raw name (`vcc_recall`). This shows the name as
- * `toolLabel` formats it (`VCC Recall`), with the glyph column the tools that draw their own title
+ * pi draws a tool without a `renderCall` from its raw name (`my_tool`). This shows the name as
+ * `toolLabel` formats it (`My Tool`), with the glyph column the tools that draw their own title
  * have. Display only: the name is pi's again as soon as the title is built, so the tool's own
  * definition, schema and prompt text are untouched.
  *

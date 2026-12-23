@@ -1,8 +1,8 @@
 /**
  * One cursor on screen: pi's prompt keeps focus in every context, so it would draw its cursor
  * even while the session log is where keys go. While `shown()` is false, the editor's layout rows
- * lose their cursor position, which both pi's editor and neo-pi-inline-editor draw the cursor
- * from. `hasCursor` stays, so the editor still scrolls to the cursor's row.
+ * lose their cursor position, which pi's editor, and an extension that draws its rows
+ * elsewhere, draw the cursor from. `hasCursor` stays, so the editor still scrolls to the cursor's row.
  *
  * Wraps the editor's private layout methods as own properties. Returns undefined when the
  * editor has none, so the caller can report that the cursor is not gated.

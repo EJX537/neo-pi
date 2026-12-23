@@ -3,7 +3,7 @@
  * pending keys while a sequence is typed). It only follows the published state, like any other
  * subscriber would.
  *
- * An extension that draws the mode itself, as neo-pi-statusline does, claims the
+ * An extension that draws the mode itself claims the
  * indicator through the api; neo-pi then leaves the status entry empty, and fills it again when
  * the claim is released. `formatMode` is the text both places show, so they never differ.
  */

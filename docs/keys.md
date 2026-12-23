@@ -84,7 +84,7 @@ everywhere. A higher priority wins, and a later registration wins a tie.
 | Layer | Priority | Source |
 | --- | --- | --- |
 | pi's native set | `NATIVE_PRIORITY` = 0 | `neo-pi.defaults`, `neo-pi.defaults.visual` |
-| Extensions | `EXTENSION_PRIORITY` = 50 | one source per extension, e.g. `session-tree` |
+| Extensions | `EXTENSION_PRIORITY` = 50 | one source per extension, e.g. `my-extension` |
 | User data | 100 (`USER_PRIORITY`, not exported) | `neo-pi.json` |
 | User code | 110 (`CODE_PRIORITY`, not exported) | `neo-pi.ts` |
 
@@ -397,10 +397,8 @@ message, and `/neo-pi` lists it under `Problems`.
 
 ## Worked example: a pane view over pi's picker
 
-`extensions/session-tree/src/extension/takeover.ts` registers everything a view
-needs. Trimmed to its three registration steps. `View` and the `*_KEYS` layers come from
-`session-tree/src/extension/view.ts`, and the real file also binds `FILTER_KEYS` on the
-preview and bar panes:
+A view with a tree, a preview and a bar pane, in three registration steps. `View` is the
+extension's own view, and each `*_KEYS` is a map of keys to command ids:
 
 ```ts
 import { neo, type LayerBindings } from "neo-pi";
@@ -423,7 +421,7 @@ export function installView(view: View): () => void {
 		"tree.preview:normal": PREVIEW_KEYS,
 		"tree.tree:insert": FILTER_KEYS,
 	};
-	const layer = neo.keys.setLayer({ source: "session-tree", priority: neo.keys.EXTENSION_PRIORITY, bindings });
+	const layer = neo.keys.setLayer({ source: "my-tree", priority: neo.keys.EXTENSION_PRIORITY, bindings });
 
 	// 3. Surfaces that claim no component, and keep every unbound key from the prompt behind them.
 	const paneSurfaces = ["tree.tree", "tree.preview", "tree.bar"].map((context) =>
@@ -446,12 +444,10 @@ export function installView(view: View): () => void {
 | `owns: () => false` | The pane never claims pi's focus by itself; `src/windows/surfaces.ts` registers over this surface so the pane's window makes the context current |
 | `unbound` returning `true` | The panes cover the screen, so no key may reach the prompt behind them |
 
-The real file also patches `showTreeSelector` through `neo.patch`, to open the
-view instead of pi's picker in fullscreen. `extensions/session-resume/src/keys.ts`
-shows the other shape: its shared keys sit on `resume:normal`, one pane's own keys
-on that pane's context, and each pane gets a surface with `owns: () => false` and
-an `unbound` hook. The list and bar panes type the character into the filter, and the map
-and preview panes swallow it.
+To open the view instead of pi's picker in fullscreen, layer on `neo.patch.showTreeSelector` and
+return without `next`. For the session picker, use `neo.defaults.RESUME` and
+`neo.patch.showSessionSelector`. An `unbound` hook can also type the character into a filter
+instead of swallowing it.
 
 ## Pitfalls
 
