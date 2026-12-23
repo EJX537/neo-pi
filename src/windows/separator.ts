@@ -10,7 +10,7 @@
  * asks for the frame that draws it right (`stale`), rather than read a size it cannot know.
  */
 
-import type { Component, TuiMouseEvent, TuiMouseEventResult } from "@earendil-works/pi-tui";
+import { type Component, type TuiMouseEvent, type TuiMouseEventResult, visibleWidth } from "@earendil-works/pi-tui";
 import { type Rect, state } from "./state.ts";
 import type { Dir, SplitNode } from "./types.ts";
 
@@ -74,6 +74,30 @@ export class Separator implements Component {
 	private rect(): Rect | undefined {
 		return state().mount?.rects.get(this);
 	}
+}
+
+/** The columns of the vertical separators that end right above the row `y`, from the left. */
+export function endingAt(y: number | undefined): number[] {
+	const ending = (state().mount?.separators ?? []).filter((rect) => rect.dir === "row" && rect.height > 0 && rect.y + rect.height === y);
+	return ending.map((rect) => rect.x).sort((a, b) => a - b);
+}
+
+/**
+ * `lines` with the vertical separators that end above them drawn on through the first one, when it
+ * is blank. pi keeps a blank row between the transcript and what is below it, and a separator that
+ * stops short of it hangs in the air.
+ */
+export function runDown(lines: readonly string[], rect: Rect | undefined): readonly string[] {
+	const [first, ...rest] = lines;
+	const columns = rect === undefined ? [] : endingAt(rect.y);
+	if (rect === undefined || first === undefined || columns.length === 0 || first.trim() !== "") return lines;
+	let row = "";
+	for (const x of columns) {
+		const theme = state().theme;
+		const colour = bordersCurrent(x, rect.y - 1) ? "accent" : "muted";
+		row += " ".repeat(Math.max(0, x - rect.x - visibleWidth(row))) + (theme === undefined ? LINE.row : theme.fg(colour, LINE.row));
+	}
+	return [row, ...rest];
 }
 
 /** One cell of a `dir` separator at screen (`x`, `y`): its glyph, in the colour of what it borders. */

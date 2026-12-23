@@ -112,6 +112,37 @@ function ownerOf(cell: Component, mode: ChatHost | undefined): Component | undef
 	return ownsEntry(cell) ? cell : undefined;
 }
 
+/** The transcript component that `cell` is, or is a block of. */
+export const cellOwner = (cell: Component): Component | undefined => ownerOf(cell, host());
+
+/**
+ * The component that draws in the chat now what `owner` drew before pi rebuilt the chat: the same
+ * tool call, or the same session entry.
+ */
+export function rebuiltOwner(owner: Component): Component | undefined {
+	const root = host()?.chatContainer;
+	if (root === undefined) return undefined;
+	const call = (owner as unknown as Fields).toolCallId;
+	const id = typeof call === "string" ? undefined : entryOf(owner);
+	if (typeof call !== "string" && id === undefined) return undefined;
+	const find = (component: Component): Component | undefined => {
+		if (ownsEntry(component)) {
+			const same = id === undefined ? (component as unknown as Fields).toolCallId === call : keptId(component) === id;
+			return same ? component : undefined;
+		}
+		const { children, child } = component as Nested;
+		for (const next of children ?? (child ? [child] : [])) {
+			const found = find(next);
+			if (found) return found;
+		}
+		return undefined;
+	};
+	return find(root);
+}
+
+/** Whether `component` is `target` or holds it. */
+export const holdsComponent = (component: Component, target: Component): boolean => pathTo(component, target) !== undefined;
+
 /** The active branch entries, as pi draws them. */
 function activeEntries(manager: SessionLookup | undefined): SessionEntry[] | undefined {
 	if (!manager) return undefined;
@@ -211,9 +242,12 @@ export function entryOf(cell: Component): string | undefined {
 	if (!owner) return undefined;
 	const kept = keptId(owner);
 	if (kept !== undefined) return kept;
-	const entries = activeEntries(mode?.sessionManager);
+	const manager = mode?.sessionManager;
+	const entries = activeEntries(manager);
 	if (!entries) return undefined;
-	if (owner instanceof ToolExecutionComponent) return toolEntry(owner, entries);
+	// A call id names one entry, so it is safe to look for it in what a compaction left out of the
+	// context. A bash cell is told by its place: there, a new cell would match an old run.
+	if (owner instanceof ToolExecutionComponent) return toolEntry(owner, entries) ?? toolEntry(owner, manager?.getBranch?.() ?? []);
 	if (owner instanceof BashExecutionComponent) return bashEntry(owner, entries, mode);
 	const message = messageOf(owner);
 	return message === undefined ? undefined : entryOfMessage(message, entries);

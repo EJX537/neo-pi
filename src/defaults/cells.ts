@@ -4,7 +4,7 @@
  * its blocks (thinking, prose, code, table, diagram, error line); every other message, tool run
  * and status line is one cell. `j`/`k` walk them in screen order, and `l` goes down to a
  * character caret in the message (message.ts). The cursor always rests on a cell; when its cell
- * goes away, it moves to the cell at the bottom of the view.
+ * goes away, it moves to the one pi built in its place, or to the cell at the bottom of the view.
  *
  * A cell is an instance of one of pi's transcript components (messages, tool runs, custom
  * messages), or a plain component without children that shows text: pi's status lines, such
@@ -25,6 +25,7 @@ import {
 } from "@earendil-works/pi-coding-agent";
 import { type Component, Spacer, stripTerminalSequences } from "@earendil-works/pi-tui";
 import type { Command, FocusProvider, PiHost } from "../api/index.ts";
+import { cellOwner, holdsComponent, rebuiltOwner } from "../cells/entries.ts";
 
 export const SESSION = "session";
 
@@ -283,17 +284,38 @@ function edge(h: PiHost, last: boolean, count: number | undefined): void {
 	if (last && count === undefined && path.length === 1) h.tui.scrollToBottom();
 }
 
+/** Whether a row of `cell` is in the view. */
+function inView(cell: Component, h: PiHost): boolean {
+	const view = h.modes.viewport();
+	const span = h.modes.contentSpan(cell);
+	return view !== undefined && span !== undefined && span.top < view.top + view.height && span.top + span.height > view.top;
+}
+
 /** The cell to start on: the one at the bottom of the view, or the last cell. */
 function entryCell(h: PiHost): Component | undefined {
 	const cells = h.modes.focusables(undefined, SESSION);
-	const view = h.modes.viewport();
-	if (!view) return cells.at(-1);
-	const bottom = view.top + view.height;
-	const visible = cells.filter((cell) => {
-		const span = h.modes.contentSpan(cell);
-		return span !== undefined && span.top < bottom && span.top + span.height > view.top;
-	});
-	return visible.at(-1) ?? cells.at(-1);
+	return cells.findLast((cell) => inView(cell, h)) ?? cells.at(-1);
+}
+
+/** The cell the cursor rests on, the component that owns it, and its place among that one's cells. */
+let rest: { cell: Component; owner: Component | undefined; at: number } | undefined;
+
+function remember(cell: Component, cells: readonly Component[]): void {
+	if (rest?.cell === cell) return;
+	const owner = cellOwner(cell);
+	rest = { cell, owner, at: owner === undefined || owner === cell ? 0 : cells.filter((each) => holdsComponent(owner, each)).indexOf(cell) };
+}
+
+/**
+ * The cell that stands where the cursor's was before pi rebuilt the chat, as a compaction and a
+ * change of the thinking blocks do. Only one in view: the cursor must not leave the screen.
+ */
+function rebuiltCell(cells: readonly Component[], h: PiHost): Component | undefined {
+	const owner = rest?.owner && rebuiltOwner(rest.owner);
+	if (rest === undefined || owner === undefined) return undefined;
+	const own = cells.filter((cell) => holdsComponent(owner, cell));
+	const cell = own[Math.min(rest.at, own.length - 1)];
+	return cell !== undefined && inView(cell, h) ? cell : undefined;
 }
 
 /**
@@ -315,11 +337,20 @@ export function ensureCursor(h: PiHost): boolean {
 	const path = h.modes.path(SESSION);
 	if (path.length === 1 && path[0] === pinned && newest !== pinned && newest !== undefined && followsEnd(h)) {
 		h.modes.setPath([newest], SESSION);
+		remember(newest, cells);
 		return true;
 	}
-	if (path.length > 0) return true;
-	const cell = entryCell(h);
-	if (cell) h.modes.setPath([cell], SESSION);
+	if (path.length > 0) {
+		remember(path[0], cells);
+		return true;
+	}
+	// A cursor that was pinned goes to the newest cell, which is what the view shows last.
+	const wasPinned = rest !== undefined && rest.cell === pinned && followsEnd(h);
+	const cell = (wasPinned ? undefined : rebuiltCell(cells, h)) ?? entryCell(h);
+	if (cell) {
+		h.modes.setPath([cell], SESSION);
+		remember(cell, cells);
+	}
 	return cell !== undefined;
 }
 

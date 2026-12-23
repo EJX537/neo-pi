@@ -126,6 +126,7 @@ class Box {
 const screenText = () => frame().map((line) => piTui.stripTerminalSequences(line));
 const topOf = (component) => modes.contentSpan(component)?.top;
 const closeAll = [];
+const attachmentOf = (cell) => attach.liveAttachments().find((each) => each.cell === cell && each.slot === undefined);
 
 if (!piAtLeast("1.11.0")) {
 	check("before pi 1.11 attachBelow draws nothing and its close does nothing", () => {
@@ -135,7 +136,7 @@ if (!piAtLeast("1.11.0")) {
 		frame();
 		assert.equal(topOf(component), undefined);
 		assert.equal(component.widths.length, 0, "the component is not rendered");
-		assert.equal(attach.attachmentOf(cells[4]), undefined);
+		assert.equal(attachmentOf(cells[4]), undefined);
 		handle.close();
 		frame();
 	});
@@ -237,7 +238,34 @@ test("close removes the rows and is harmless twice; a second attach replaces the
 	tui.requestRender();
 	frame();
 	assert.equal(topOf(second), undefined, "close removes the rows");
-	assert.equal(attach.attachmentOf(cell), undefined);
+	assert.equal(attachmentOf(cell), undefined);
+});
+
+test("a slot stands beside the other rows on a cell, and rows that do not reveal leave the view", () => {
+	const cell = cells[4];
+	const band = new Box(["the band"]);
+	const other = new Box(["the editor"]);
+	const bandHandle = attach.attachBelow(cell, band, { slot: "band", reveal: false });
+	const otherHandle = attach.attachBelow(cell, other);
+	closeAll.push(bandHandle, otherHandle);
+	frame();
+	assert.equal(topOf(band), topOf(other) + 1, "rows without a slot come first");
+	const next = new Box(["the next band"]);
+	const nextHandle = attach.attachBelow(cell, next, { slot: "band", reveal: false });
+	closeAll.push(nextHandle);
+	frame();
+	assert.equal(topOf(band), undefined, "the same slot replaces");
+	assert.ok(topOf(other) !== undefined, "and leaves the other rows");
+	nextHandle.close();
+	otherHandle.close();
+	view().scrollTo(0, { disableFollow: true });
+	frame();
+	const far = attach.attachBelow(cells[5], band, { slot: "band", reveal: false });
+	closeAll.push(far);
+	frame();
+	assert.equal(view().scrollTop, 0, "the view stays");
+	far.close();
+	frame();
 });
 
 test("an attachment ends when its cell leaves the transcript", () => {
@@ -255,7 +283,7 @@ test("an attachment ends when its cell leaves the transcript", () => {
 	tui.requestRender(true);
 	frame();
 	assert.equal(topOf(component), undefined, "the rows are gone with the cell");
-	assert.equal(attach.attachmentOf(cell), undefined, "the attachment ended");
+	assert.equal(attachmentOf(cell), undefined, "the attachment ended");
 	handle.close();
 	frame();
 	assert.equal(topOf(component), undefined, "closing the ended handle does nothing");
@@ -343,7 +371,7 @@ test("attach draws below a thinking block wrapped in a MouseRegion", () => {
 		const rows = screenText();
 		const at = span.top - modes.viewport().top;
 		assert.match(rows[at], /below thinking/);
-		assert.ok(attach.attachmentOf(thinking), "the attachment stays live");
+		assert.ok(attachmentOf(thinking), "the attachment stays live");
 	} finally {
 		handle.close();
 		chat.removeChild(reply);
@@ -387,6 +415,36 @@ test("moving the cursor to a cell with attached rows shows those rows", () => {
 	for (const line of component.rows) assert.ok(rows.some((row) => row.includes(line)), line + " is in view");
 	handle.close();
 	tui.requestRender();
+	frame();
+});
+
+test("moving the cursor to a cell shows rows in a slot, and leaves rows that do not reveal", () => {
+	for (const reveal of [true, false]) {
+		for (const slot of ["b", undefined]) {
+			const component = new Box(["row 0", "row 1", "row 2", "row 3"]);
+			const handle = attach.attachBelow(cells[4], component, { slot, reveal });
+			closeAll.push(handle);
+			frame();
+			modes.setPath([cells[0]]);
+			view().scrollTo(0, { disableFollow: true });
+			frame();
+			modes.setPath([cells[4]]);
+			frame();
+			assert.equal(screenText().some((row) => row.includes("row 3")), reveal, `slot ${slot}, reveal ${reveal}`);
+			handle.close();
+			frame();
+		}
+	}
+});
+
+test("attaching to a slot again keeps the order of the slots", () => {
+	const b = new Box(["slot b"]);
+	closeAll.push(attach.attachBelow(cells[4], new Box(["slot a"]), { slot: "a" }), attach.attachBelow(cells[4], b, { slot: "b" }));
+	const a = new Box(["slot a again"]);
+	closeAll.push(attach.attachBelow(cells[4], a, { slot: "a" }));
+	frame();
+	assert.equal(topOf(b), topOf(a) + 1);
+	for (const handle of closeAll) handle.close();
 	frame();
 });
 
@@ -450,7 +508,7 @@ check("outside fullscreen attachBelow does nothing and its close does nothing", 
 	handle.close();
 	frame();
 	assert.ok(!screenText().some((line) => line.includes("outside rows")));
-	assert.equal(attach.attachmentOf(cells[0]), undefined);
+	assert.equal(attachmentOf(cells[0]), undefined);
 });
 
 finish("neo-pi attach");

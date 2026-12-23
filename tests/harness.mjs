@@ -11,6 +11,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import "./memory-guard.mjs";
 
 /** The neo-pi checkout. */
 export const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");

@@ -4,7 +4,20 @@
 
 The api does not break.
 
+- **`ui.attachBelow(cell, component, { slot, reveal })`** takes a slot, so two extensions can attach
+  rows to one cell, and `reveal: false` for rows that must not scroll the view.
+- A vertical separator runs through pi's blank row under the transcript, so it meets what is below.
+- **`cells.entryOf(cell)`** also finds the entry of a tool cell from before a compaction.
+- **`windows.openWin(buf, enter, { split, separator: false })`** opens a window with no separator
+  beside it.
+- A window or a float on the right of an image in the transcript no longer misses the image's first
+  row.
+- A window opened `above` or `below` with a `size` keeps it when the terminal is resized, as one
+  opened `left` or `right` does: the window it split takes the rest.
+- The session cursor stays on its cell when pi rebuilds the chat, as `/compact` does.
 - The terminal's own cursor follows the caret in a message. It was hidden, at the last place written.
+- A window whose height changes is drawn at the new height in the same frame, not one frame later
+  (a layer on `TuiAltScreen.refreshSearch`).
 
 ## 0.1.2
 

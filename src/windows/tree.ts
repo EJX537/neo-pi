@@ -48,13 +48,13 @@ export function isEdge(node: Node, split: SplitNode): boolean {
 }
 
 /**
- * Make the last child of `split` that is not an edge take whatever the split has left, as the
- * child that grows: a close or a move can take away the one that did, and leave rows blank.
+ * Make the last child of `split` that is not an edge take whatever the split has left, when no
+ * child grows: a close or a move can take away the one that did, and leave rows blank.
  */
 export function regrow(split: SplitNode): void {
 	const body = split.children.filter((child) => !isEdge(child, split));
 	const last = body.at(-1);
-	if (last === undefined || last.sizing.grow > 0) return;
+	if (last === undefined || body.some((child) => child.sizing.grow > 0)) return;
 	const basis = typeof last.sizing.basis === "number" ? last.sizing.basis : 1;
 	last.sizing = growing(basis);
 }
@@ -86,11 +86,14 @@ export function separatorsOf(split: SplitNode): boolean {
 	return state().separators;
 }
 
-/** Whether the boundary before child `index` of `split` holds a separator: neither side is an edge. */
+/** Whether a node is a window that opened with no separator beside it. */
+const isBare = (node: Node): boolean => node.kind === "win" && node.win.bare === true;
+
+/** Whether the boundary before child `index` of `split` holds a separator: neither side is an edge or bare. */
 function separated(split: SplitNode, index: number): boolean {
 	const before = split.children[index - 1];
 	const after = split.children[index];
-	return before !== undefined && after !== undefined && !isEdge(before, split) && !isEdge(after, split);
+	return before !== undefined && after !== undefined && !isEdge(before, split) && !isEdge(after, split) && !isBare(before) && !isBare(after);
 }
 
 /** The cells a split gives up to the separators between its children. */
@@ -156,7 +159,7 @@ export function resync(node: Node): void {
 	for (const split of splits(node)) syncStack(split);
 }
 
-/** Whether a separator's last frame drew another extent than the layout has for it now. */
-export function staleSeparators(node: Node): boolean {
-	return splits(node).some((split) => split.seps?.some((separator) => separator.stale()) === true);
+/** The separators whose last frame drew another extent than the layout has for them now. */
+export function staleSeparators(node: Node): Component[] {
+	return splits(node).flatMap((split) => split.seps?.filter((separator) => separator.stale()) ?? []);
 }

@@ -354,6 +354,137 @@ test("two windows side by side are separated by a column of │, one cell of the
 	assert.equal(rect.height, ROWS - 1, "the separator changed the height of the windows");
 });
 
+test("a vertical separator runs through the blank row under the transcript, and goes with its window", () => {
+	reset();
+	widgetsAboveSlot.addChild(new piTui.Spacer(1));
+	const win = open(solid("tree", "T"), true, { split: "right" });
+	const under = () => {
+		tui.requestRender();
+		frame();
+		tui.requestRender();
+		const rect = rectOf(api.listWins()[0]);
+		return plain(frame()[rect.y + rect.height]);
+	};
+	assert.equal(under().indexOf("│"), rectOf(win).x - 1, "the line stops above the blank row");
+	statusSlot.addChild(new piTui.Text("Working", 0, 0));
+	assert.ok(!under().includes("│"), "the line runs through a row with text");
+	statusSlot.clear();
+	api.winClose(win);
+	assert.equal(under().trim(), "", "the line stays after its window closed");
+	widgetsAboveSlot.clear();
+	frame();
+});
+
+test("a frame that changes the height of a window draws its buffer, and the separators, at the new one", () => {
+	reset();
+	widgetsAboveSlot.addChild(new piTui.Spacer(1));
+	// The rows say the height they were drawn for.
+	const win = open(api.createBuf({ context: "tree", render: (width, height) => Array.from({ length: height }, () => String(height).padEnd(width)) }), true, { split: "right" });
+	frame();
+	const check = (when) => {
+		// One pass: `frame` makes two, and the second would hide a late one.
+		tui.requestRender();
+		tui.doRender();
+		const rows = tui.previousScreen.map(plain);
+		const rect = rectOf(win);
+		const drawn = rows.slice(rect.y, rect.y + rect.height);
+		assert.deepEqual(drawn.map((row) => row.slice(rect.x).trim()), drawn.map(() => String(rect.height)), `${when}, the buffer drew at another height`);
+		assert.ok(drawn.every((row) => row[rect.x - 1] === "│"), `${when}, the separator has another height`);
+		return { height: rect.height, under: rows[rect.y + rect.height] };
+	};
+	const before = check("at rest");
+	assert.equal(before.under.trim(), "│");
+	widgetsAboveSlot.addChild(new piTui.Text("Working\non it", 0, 0));
+	assert.equal(check("with two rows less").height, before.height - 2);
+	widgetsAboveSlot.children.pop();
+	assert.deepEqual(check("with two rows more"), before);
+	widgetsAboveSlot.clear();
+	api.winClose(win);
+	frame();
+});
+
+test("separator: false opens a window with no line beside it, and its size is all its own", () => {
+	reset();
+	for (const [split, side] of [["right", "width"], ["below", "height"], ["left", "width"]]) {
+		const log = api.listWins()[0];
+		frame();
+		const before = rectOf(log)[side];
+		const win = open(solid("tree", "T"), false, { split, size: 3, separator: false });
+		assert.equal(rectOf(win)[side], 3, split);
+		assert.equal(rectOf(log)[side], before - 3, `${split}: the log gave up more than the window took`);
+		assert.ok(!/[│─]/.test(frame().map(plain).join("")), `${split}: a line is drawn`);
+		api.winClose(win);
+	}
+	assert.throws(() => api.openWin(solid("tree", "T"), false, { split: "right", separator: "no" }), /separator is true or false/);
+});
+
+test("a window beside an image keeps the row that holds the image's sequence", () => {
+	reset();
+	const image = "\x1b_Ga=T,f=100,q=2,C=1,c=4,r=2,i=77;QUJD\x1b\\";
+	const cell = { render: () => [`▌ ${image}`, ""], invalidate() {} };
+	const content = transcript.child;
+	content.addChild(cell);
+	const win = open(solid("tree", "T"), false, { split: "right" });
+	try {
+		tui.requestRender();
+		const row = frame().find((line) => line.includes("\x1b_G"));
+		assert.ok(row, "the image is not on the screen");
+		const x = rectOf(win).x;
+		assert.equal(plain(piTui.sliceByColumn(row, x, COLUMNS - x, true)), "T".repeat(rectOf(win).width));
+		assert.equal(plain(piTui.sliceByColumn(row, x - 1, 1, true)), "│");
+		assert.equal(piTui.visibleWidth(row), COLUMNS);
+	} finally {
+		content.removeChild(cell);
+		api.winClose(win);
+		frame();
+	}
+});
+
+test("a glass float beside an image draws on the image's row, on the cell's own background", () => {
+	reset();
+	const image = "\x1b_Ga=T,f=100,q=2,C=1,c=4,r=2,i=78;QUJD\x1b\\";
+	const cell = { render: (width) => [`\x1b[48;2;1;2;3m▌ ${image}${" ".repeat(width - 2)}\x1b[0m`, ""], invalidate() {} };
+	const content = transcript.child;
+	content.addChild(cell);
+	const buf = api.createBuf({ context: "tree", render: (_width, height) => Array.from({ length: height }, () => glassApi.glass("┃")) });
+	const win = api.openWin(buf, false, { float: { row: 0, col: COLUMNS - 1, width: 1, height: ROWS, glass: true } });
+	try {
+		tui.requestRender();
+		const row = frame().find((line) => line.includes("\x1b_G"));
+		assert.ok(row?.includes(image), "the image is gone");
+		const last = piTui.sliceByColumn(row, COLUMNS - 1, 1, true);
+		assert.equal(plain(last), "┃");
+		assert.match(last, /48;2;1;2;3/);
+		assert.equal(piTui.visibleWidth(row), COLUMNS);
+	} finally {
+		content.removeChild(cell);
+		api.winClose(win);
+		frame();
+	}
+});
+
+test("a window opened below with a size keeps it when it is reopened or the terminal grows", () => {
+	reset();
+	const buf = solid("tree", "T");
+	const small = open(buf, false, { split: "below", size: 3 });
+	assert.equal(heightOf(small), 3);
+	// In one turn: the log's rows are still those beside the small window.
+	api.winClose(small);
+	const win = open(buf, false, { split: "below", size: 5 });
+	assert.equal(heightOf(win), 5, "after a reopen");
+	terminal.rows = ROWS + 6;
+	try {
+		tui.requestRender(true);
+		frame();
+		assert.equal(heightOf(win), 5, "in a taller terminal");
+	} finally {
+		terminal.rows = ROWS;
+		tui.requestRender(true);
+		api.winClose(win);
+		frame();
+	}
+});
+
 test("two windows stacked are separated by a row of ─, one cell of the area", () => {
 	reset();
 	const win = open(solid("tree", "B"), true, { split: "below", size: 4 });

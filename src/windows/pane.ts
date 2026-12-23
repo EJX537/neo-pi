@@ -3,8 +3,8 @@
  * a buffer can fill its window and keeps its scroll position to itself.
  *
  * The height comes from the last layout pass, since a component is rendered with its width only:
- * the first frame uses the hint `openWin` derives from the window it split, and after a resize the
- * pane asks for one more frame at the new height.
+ * the first pass uses the hint `openWin` derives from the window it split, and when a pass gives the
+ * pane another height, `refit` (`mount.ts`) lays the same frame out again.
  *
  * The pane owns its window's edge: whatever a buffer returns is cut at the width it was drawn for,
  * so a buffer that draws past it cannot reach the window beside it.

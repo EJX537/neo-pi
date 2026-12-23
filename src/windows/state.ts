@@ -52,6 +52,8 @@ export interface Mount {
 	frameRoot?: LayoutBoxInternals;
 	/** The separators of that frame, which a separator cell reads to find the one across its axis. */
 	separators: SeparatorRect[];
+	/** The dock entry under the transcript, and the separators it drew on through its blank row. */
+	ran?: { above: Component; columns: string };
 }
 
 type Listeners = { [K in EventName]: Set<(target: Events[K]) => void> };

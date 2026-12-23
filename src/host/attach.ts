@@ -7,9 +7,10 @@
  * own: pi's indexes, the cell cursor (`defaults/cells.ts`), `isCell` and the cell walk never see
  * the attached component, while the transcript's kept child lines give it its own entry and span.
  *
- * One attachment exists per cell; attaching a second component to the same cell replaces the
- * first, and the earlier handle's `close` then does nothing. Attachments on different cells
- * coexist. `close` removes the rows and does nothing twice. An attachment also ends when its cell
+ * One attachment exists per cell and slot; attaching a second component to the same cell and slot
+ * replaces the first, and the earlier handle's `close` then does nothing. Rows without a slot come
+ * first below the cell, then the slots by name, so attaching again keeps the order. Attachments on
+ * different cells coexist. `close` removes the rows and does nothing twice. An attachment also ends when its cell
  * leaves the transcript, such as after a branch rebuilds the chat. Outside fullscreen,
  * `attachBelow` does nothing and returns a handle whose `close` does nothing.
  *
@@ -28,10 +29,20 @@ export interface AttachHandle {
 	close(): void;
 }
 
+export interface AttachOptions {
+	/** Names rows that stand beside the ones another extension attaches to the same cell. */
+	slot?: string;
+	/** Whether new or grown rows scroll into view. Default true. */
+	reveal?: boolean;
+}
+
 /** One live attachment. Focus reads `needsReveal` to keep growing rows in the scroll view. */
 export interface Attachment {
 	readonly cell: Component;
 	readonly component: Component;
+	readonly slot?: string;
+	/** False for rows that never scroll the view. */
+	readonly reveal?: boolean;
 	/** The container that holds the cell, set on its first render. */
 	container?: Container;
 	/** Height of the component's last render; undefined until it renders once. */
@@ -62,7 +73,8 @@ interface Wrapped {
 }
 
 interface AttachState {
-	attachments: Map<Component, Attachment>;
+	/** By cell, or by the attachment itself for one in a slot. */
+	attachments: Map<object, Attachment>;
 	/** Each container's own child lines, before attachment rows were inserted. */
 	base: WeakMap<object, ChildLinesRecord>;
 	/** The wrapped record last returned for each container. */
@@ -90,12 +102,6 @@ export function clearAttachHost(owner: object): void {
 	shared.attachments.clear();
 }
 
-/** The attachment on `cell`, if one is live. */
-export function attachmentOf(cell: Component): Attachment | undefined {
-	const attachment = state().attachments.get(cell);
-	return attachment && !attachment.ended ? attachment : undefined;
-}
-
 /** Every live attachment, for Focus to reveal the ones whose rows grew. */
 export function liveAttachments(): readonly Attachment[] {
 	return [...state().attachments.values()].filter((attachment) => !attachment.ended);
@@ -106,20 +112,21 @@ const NOOP_HANDLE: AttachHandle = { close() {} };
 /**
  * Draw `component`'s rows directly below `cell` in the transcript, at the transcript's width.
  * Returns a handle whose `close` removes the rows; closing twice does nothing. Attaching to the
- * same cell again replaces the earlier attachment, and its handle's `close` then does nothing.
+ * same cell and slot again replaces the earlier attachment, and its handle's `close` then does nothing.
  * Attachments on different cells coexist. The attachment ends when `cell` leaves the transcript.
  * Outside fullscreen this does nothing.
  */
-export function attachBelow(cell: Component, component: Component): AttachHandle {
+export function attachBelow(cell: Component, component: Component, options: AttachOptions = {}): AttachHandle {
 	const shared = state();
 	const host = shared.host?.attach;
 	if (!host || host.tui.mode !== "fullscreen") return NOOP_HANDLE;
 	// pi-tui before 1.11 has no `renderChildLines`: nothing would draw the rows.
 	if (!ensurePatch()) return NOOP_HANDLE;
-	const previous = shared.attachments.get(cell);
+	const { slot, reveal = true } = options;
+	const previous = slot === undefined ? shared.attachments.get(cell) : [...shared.attachments.values()].find((each) => each.cell === cell && each.slot === slot);
 	if (previous) end(previous, false);
-	const attachment: Attachment = { cell, component, needsReveal: true, ended: false };
-	shared.attachments.set(cell, attachment);
+	const attachment: Attachment = { cell, component, slot, reveal, needsReveal: reveal, ended: false };
+	shared.attachments.set(keyOf(attachment), attachment);
 	host.tui.requestRender();
 	return {
 		close() {
@@ -128,12 +135,20 @@ export function attachBelow(cell: Component, component: Component): AttachHandle
 	};
 }
 
+const keyOf = (attachment: Attachment): object => (attachment.slot === undefined ? attachment.cell : attachment);
+
 function end(attachment: Attachment, repaint: boolean): void {
 	if (attachment.ended) return;
 	attachment.ended = true;
 	const shared = state();
-	if (shared.attachments.get(attachment.cell) === attachment) shared.attachments.delete(attachment.cell);
+	const key = keyOf(attachment);
+	if (shared.attachments.get(key) === attachment) shared.attachments.delete(key);
 	if (repaint) shared.host?.attach.tui.requestRender();
+}
+
+/** No slot first, then by name. */
+function compareSlots(one = "", other = ""): number {
+	return one < other ? -1 : one > other ? 1 : 0;
 }
 
 let patched = false;
@@ -168,7 +183,7 @@ function ensurePatch(): boolean {
 					}
 					attachment.container = container;
 					const lines = attachment.component.render(width);
-					if (lines.length !== attachment.height) attachment.needsReveal = true;
+					if (lines.length !== attachment.height) attachment.needsReveal = attachment.reveal !== false;
 					attachment.height = lines.length;
 					rows.push({ index, attachment, lines });
 				}
@@ -177,7 +192,7 @@ function ensurePatch(): boolean {
 					shared.wrapped.delete(container);
 					return base;
 				}
-				rows.sort((a, b) => a.index - b.index);
+				rows.sort((a, b) => a.index - b.index || compareSlots(a.attachment.slot, b.attachment.slot));
 				const cached = shared.wrapped.get(container);
 				if (cached !== undefined && cached.base === base && sameRows(cached.rows, rows)) {
 					setChildLines(container, cached.record);

@@ -21,7 +21,7 @@ import { scrollViewUpdateLayout, tuiRender, tuiSearchHighlights, type LayoutBoxI
 import { type Color, colorToOklch, oklchColor, rgbColor } from "@earendil-works/pi-tui";
 import { childHeight } from "../patch/children.ts";
 import { childLinesOf, findScrollBox, indexSpans, layoutRootOf, linesWithin, locate, locateAll, paint, plainText, type Span } from "./locate.ts";
-import { attachmentOf, liveAttachments, type Attachment } from "./attach.ts";
+import { liveAttachments, type Attachment } from "./attach.ts";
 import { Tint } from "./tint.ts";
 import { focusProviders, type PiHost } from "./surfaces.ts";
 
@@ -342,12 +342,11 @@ export class Focus {
 	 * Scroll the transcript so `element` is in view: its top, and as much of it as fits. An element
 	 * that reaches the end of a view following the end (a reply streaming in) is left to pi's
 	 * follow, so focusing it does not stop the auto-scroll. A cell with attached rows also reveals
-	 * the attached rows, whose bottom edge is what the reader must see as they grow.
+	 * them, except rows attached with `reveal: false`: their bottom edge is what the reader must see as they grow.
 	 */
 	private reveal(element: Component): void {
 		this.revealElement(element);
-		const attachment = attachmentOf(element);
-		if (attachment) this.revealAttachment(attachment);
+		for (const attachment of liveAttachments()) if (attachment.cell === element && attachment.reveal !== false) this.revealAttachment(attachment);
 	}
 
 	private revealElement(element: Component): void {

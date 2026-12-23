@@ -19,7 +19,7 @@
  * while no window shows it is mounted below the tree, so a dialog stays answerable.
  */
 
-import { isViewportTUI, ScrollView, type StackEntry, VStack } from "@earendil-works/pi-tui";
+import { isViewportTUI, ScrollView, sliceByColumn, type StackEntry, visibleWidth, VStack } from "@earendil-works/pi-tui";
 import type { Component, TUI, TuiAltScreen, TuiMouseEvent } from "@earendil-works/pi-tui";
 import { isMainEditor } from "../host/keys.ts";
 import { record as logFailure } from "../log/index.ts";
@@ -27,8 +27,9 @@ import { onRendererStart } from "../host/renderer.ts";
 import { getModes, type ModesApi } from "../host/surfaces.ts";
 import { interactiveMode } from "../patch/interactive.ts";
 import { patch } from "../patch/patch.ts";
-import { interactiveSwitchTuiMode, layoutMouseDispatch, tuiSearchHighlights, tuiSetLayoutRoot, type LayoutBoxInternals, type LayoutRootInternals, type StackInternals } from "../patch/targets.ts";
+import { componentRender, interactiveSwitchTuiMode, layoutMouseDispatch, overlayComposite, tuiRefreshSearch, tuiSearchHighlights, tuiSetLayoutRoot, type LayoutBoxInternals, type LayoutRootInternals, type StackInternals } from "../patch/targets.ts";
 import { attachFloats, detachFloats } from "./floats.ts";
+import { endingAt, runDown } from "./separator.ts";
 import { isFloat, type Mount, type Rect, type SeparatorRect, state } from "./state.ts";
 import { auto, componentOf, leaves, shared, splits, staleSeparators } from "./tree.ts";
 import { PROMPT_CONTEXT, SESSION_CONTEXT } from "./types.ts";
@@ -49,11 +50,30 @@ export function installWindows(): () => void {
 				return next(compose(this as unknown as TuiAltScreen, component));
 			},
 		}),
+		patch(tuiRefreshSearch, {
+			owner: OWNER,
+			around(this: unknown, next, layout) {
+				const searched = next(layout);
+				return refit(this as TuiAltScreen, layout) || searched;
+			},
+		}),
 		patch(tuiSearchHighlights, {
 			owner: OWNER,
 			around(this: unknown, next, screen, layout) {
 				record(this as TuiAltScreen, layout.root);
-				return next(screen, layout);
+				return next(besideImages(screen, layout.root), layout);
+			},
+		}),
+		// pi draws no overlay on the row that holds an image's sequence. One on the image's right can be.
+		patch(overlayComposite, {
+			owner: OWNER,
+			order: 1,
+			around(next, base, overlay, x, width, columns) {
+				const image = base.indexOf(KITTY_IMAGE);
+				if (image < 0 || visibleWidth(base.slice(0, image)) >= x) return next(base, overlay, x, width, columns);
+				const row = next(base.replace(KITTY_SEQUENCES, ""), overlay, x, width, columns);
+				const left = sliceByColumn(base, 0, x, true);
+				return `${left}${STYLE_RESET}${" ".repeat(Math.max(0, x - visibleWidth(left)))}${sliceByColumn(row, x, columns - x, true)}${STYLE_RESET}`;
 			},
 		}),
 		// pi refuses a TUI mode switch while any overlay sits in its renderer's stack, non-capturing
@@ -359,6 +379,19 @@ function splitDock(dock: Component): { views: { status: Component; prompt: Compo
 		return { views: { status: new VStack(), prompt: dock, footer: new VStack() }, promptMinSize: 1 };
 	}
 	const prompt = entries[at] as StackEntry;
+	// The entry with pi's blank row under the transcript: the separators above it run through that row.
+	const above = entries[at - 1]?.component;
+	if (above) {
+		patch(componentRender(above), {
+			owner: OWNER,
+			around(next, width) {
+				const mount = state().mount;
+				const rect = mount?.rects.get(this);
+				if (mount) mount.ran = { above: this, columns: endingAt(rect?.y).join() };
+				return runDown(next(width), rect) as string[];
+			},
+		});
+	}
 	return {
 		views: { status: new VStack(entries.slice(0, at)), prompt: prompt.component, footer: new VStack(entries.slice(at + 1)) },
 		promptMinSize: prompt.minSize ?? 1,
@@ -429,12 +462,40 @@ export function editorFocused(): boolean {
 	return focused === null || isMainEditor(focused);
 }
 
-/** Where each component of the frame landed, for movement and resizing. */
-function record(tui: TuiAltScreen, root: LayoutBoxInternals): void {
-	const mount = state().mount;
-	if (!mount || mount.tui !== tui) return;
+const KITTY_IMAGE = "\x1b_G";
+const KITTY_SEQUENCES = /\x1b_G[^\x1b]*\x1b\\/g;
+const STYLE_RESET = "\x1b[0m\x1b]8;;\x07";
+
+/**
+ * `screen` with what is on the right of an image back on the row that holds its sequence. pi paints
+ * that row as the image's line alone, so a separator and a window beside it would miss one row.
+ */
+function besideImages(screen: string[], root: LayoutBoxInternals): string[] {
+	if (!screen.some((line) => line.includes(KITTY_IMAGE))) return screen;
+	const leaves: LayoutBoxInternals[] = [];
+	const collect = (box: LayoutBoxInternals): void => {
+		if (box.lines && box.rect.x > 0) leaves.push(box);
+		box.children.forEach(collect);
+	};
+	collect(root);
+	leaves.sort((a, b) => a.rect.x - b.rect.x);
+	return screen.map((line, row) => {
+		if (!line.includes(KITTY_IMAGE)) return line;
+		let out = line;
+		for (const { rect, clip, lines, lineOffset = 0 } of leaves) {
+			const content = lines?.[lineOffset + row - rect.y];
+			if (content === undefined || row < clip.y || row >= clip.y + clip.height || content.includes(KITTY_IMAGE)) continue;
+			// pi filled the row with blanks to the screen's edge.
+			const left = sliceByColumn(out, 0, rect.x, true);
+			out = `${left}${STYLE_RESET}${" ".repeat(Math.max(0, rect.x - visibleWidth(left)))}${sliceByColumn(content, 0, rect.width, true)}${STYLE_RESET}`;
+		}
+		return out;
+	});
+}
+
+/** Read where each component of a layout landed. */
+function measure(mount: Mount, root: LayoutBoxInternals): void {
 	mount.frameRoot = root;
-	followHost();
 	const { rects } = mount;
 	rects.clear();
 	const collect = (box: LayoutBoxInternals) => {
@@ -443,6 +504,43 @@ function record(tui: TuiAltScreen, root: LayoutBoxInternals): void {
 	};
 	collect(root);
 	mount.separators = separatorRects(rects);
+}
+
+/** The row the separators run on through, when it drew them at other columns than they end at now. */
+function staleRun({ ran, rects }: Mount): Component | undefined {
+	return ran !== undefined && ran.columns !== endingAt(rects.get(ran.above)?.y).join() ? ran.above : undefined;
+}
+
+/**
+ * Whether the frame must be laid out again before it is painted. A pane and a separator draw at the
+ * height the layout before gave them, so a frame that changes it, as a row that comes or goes above
+ * the prompt does, would show them at the old height until the next one. Only they, and what
+ * measures them, draw again.
+ */
+function refit(tui: TuiAltScreen, layout: { root: LayoutBoxInternals; renderCache: Map<Component, unknown> }): boolean {
+	const { mount, tree } = state();
+	if (!mount || mount.tui !== tui || tree === undefined) return false;
+	measure(mount, layout.root);
+	const ran = staleRun(mount);
+	const stale = new Set<Component>([...settlePanes(), ...staleSeparators(tree), ...(ran ? [ran] : [])]);
+	if (stale.size === 0) return false;
+	const drop = (box: LayoutBoxInternals): boolean => {
+		let holds = stale.has(box.component);
+		for (const child of box.children) if (drop(child)) holds = true;
+		if (holds) layout.renderCache.delete(box.component);
+		return holds;
+	};
+	drop(layout.root);
+	return true;
+}
+
+/** Where each component of the frame landed, for movement and resizing. */
+function record(tui: TuiAltScreen, root: LayoutBoxInternals): void {
+	const mount = state().mount;
+	if (!mount || mount.tui !== tui) return;
+	followHost();
+	measure(mount, root);
+	const { rects } = mount;
 	const tree = state().tree;
 	// The dock windows were hidden or shown since the last frame: the next frame lays the tree out
 	// again, and the panes learn the rows they now have.
@@ -453,9 +551,9 @@ function record(tui: TuiAltScreen, root: LayoutBoxInternals): void {
 	}
 	// A prompt the user needs while no window shows it goes below the tree, which is another root.
 	if (tree !== undefined && promptBelow(mount) !== mount.below) mount.tui.setLayoutRoot(mount.root);
-	// A split built before a frame measured it evens out now, a pane learns its window's height
-	// and a separator the cells it now has: either way the next frame draws it.
-	if (settle() || settlePanes() || (tree !== undefined && staleSeparators(tree))) mount.tui.requestRender();
+	// A split built before a frame measured it evens out now, which the next frame draws. `refit`
+	// gave panes and separators their height already, unless the second layout moved them again.
+	if (settle() || settlePanes().length > 0 || staleRun(mount) !== undefined || (tree !== undefined && staleSeparators(tree).length > 0)) mount.tui.requestRender();
 }
 
 /** The host whose context the tree last followed; a reload or a new session builds another. */

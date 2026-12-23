@@ -104,7 +104,7 @@ export type { FrameEdge } from "../ui/frame.ts";
 export type { FrameTone } from "../ui/tool-frame.ts";
 export type { ToolGlyph, ToolStyle } from "../ui/tool-style.ts";
 export type { Rect } from "../host/locate.ts";
-export type { AttachHandle } from "../host/attach.ts";
+export type { AttachHandle, AttachOptions } from "../host/attach.ts";
 export type { UserCellDraw, UserCellRenderer } from "../user/cell.ts";
 export type { Buf, BufMouseEvent, ComponentBuf, FloatConfig, FloatOpenConfig, FloatPlacement, Layout, LayoutLeaf, LayoutOptions, LayoutSpec, LayoutSplit, LineBuf, MoveConfig, OpenConfig, Size, SplitConfig, Win, WinConfig } from "../windows/types.ts";
 

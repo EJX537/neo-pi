@@ -62,6 +62,9 @@ export function openWin(buf: Buf, enter = true, config: OpenConfig): Win {
 	if (config.focusable !== undefined && typeof config.focusable !== "boolean") {
 		throw new Error("neo-pi windows: openWin's focusable is true or false");
 	}
+	if (config.separator !== undefined && typeof config.separator !== "boolean") {
+		throw new Error("neo-pi windows: openWin's separator is true or false");
+	}
 	const target = config.win ? requireWin(config.win) : (s.current ?? s.sessionWin);
 	if (!target) throw new Error("neo-pi windows: there is no window to split");
 	const targetNode = nodeOf(target);
@@ -69,6 +72,7 @@ export function openWin(buf: Buf, enter = true, config: OpenConfig): Win {
 
 	const win = createWindow(buf, heightHint(target, config));
 	win.focusable = config.focusable ?? true;
+	win.bare = config.separator === false;
 	seat(winNode(win), targetNode, config);
 	refresh();
 	if (enter) setCurrentWin(win);
@@ -115,13 +119,19 @@ function seat(node: WinNode, targetNode: WinNode, config: SplitConfig): void {
 		const sizes = parent.children.map((child) => (isEdge(child, parent) ? 0 : extent(child, dir)));
 		if (sizes.every((each) => each !== undefined)) {
 			const targetSize = sizes[at] as number;
-			const { fresh, rest } = pairCells(targetSize, size, separatorsOf(parent) ? 1 : 0);
+			const { fresh, rest } = pairCells(targetSize, size, separatorsOf(parent) && !node.win.bare ? 1 : 0);
 			(sizes as number[])[at] = rest;
 			const insertAt = at + (before ? 0 : 1);
 			parent.children.splice(insertAt, 0, node);
 			node.parent = parent;
 			(sizes as number[]).splice(insertAt, 0, fresh);
 			materialize(parent, sizes as number[]);
+			if (size !== undefined && node.sizing.grow > 0) {
+				// A named size is the new window's, as across the axis: the target absorbs a resize.
+				node.sizing = fixed(fresh);
+				targetNode.sizing = growing(rest);
+				syncStack(parent);
+			}
 		} else {
 			// Nothing has painted the split yet. A requested size still holds; without one the
 			// split is evened out once a frame has measured it.
@@ -717,11 +727,9 @@ function evenOut(split: SplitNode): boolean {
 	return true;
 }
 
-/** Give every pane the height of the window the frame just laid out; true when one changed. */
-export function settlePanes(): boolean {
-	let changed = false;
-	for (const win of state().wins.values()) if (win.pane?.settleHeight()) changed = true;
-	return changed;
+/** Give every pane the height of the window the frame just laid out; the panes whose height changed. */
+export function settlePanes(): Component[] {
+	return [...state().wins.values()].flatMap(({ pane }) => (pane?.settleHeight() ? [pane] : []));
 }
 
 /**

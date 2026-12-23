@@ -425,6 +425,8 @@ export interface LayoutBoxInternals {
 	rect: { x: number; y: number; width: number; height: number };
 	clip: { x: number; y: number; width: number; height: number };
 	children: LayoutBoxInternals[];
+	/** What a leaf box draws. */
+	lines?: readonly string[];
 	/** Rows of a leaf box's output scrolled out above its rect (an editor keeping its cursor in view). */
 	lineOffset?: number;
 	scrollView?: object;
@@ -579,6 +581,16 @@ export const tuiRender = target<RenderInternals, [], void>({
 	key: "doRender",
 });
 
+/**
+ * Runs right after pi laid a frame out. True lays the same frame out once more before it is painted,
+ * with `renderCache` standing in for the render of every component it still holds.
+ */
+export const tuiRefreshSearch = target<unknown, [layout: { root: LayoutBoxInternals; renderCache: Map<Component, unknown> }], boolean>({
+	id: "TuiAltScreen.refreshSearch",
+	host: () => TuiAltScreen.prototype,
+	key: "refreshSearch",
+});
+
 /** The one step that sees both the screen rows and the layout; `neo-pi.focus` paints its tint after it. */
 export const tuiSearchHighlights = target<unknown, [screen: string[], layout: { root: LayoutBoxInternals }], string[]>({
 	id: "TuiAltScreen.applySearchHighlights",
@@ -687,6 +699,7 @@ export const staticTargets: Target<any, any, any>[] = [
 	tuiPrepareTextLine,
 	tuiStart,
 	tuiSetLayoutRoot,
+	tuiRefreshSearch,
 	tuiSearchHighlights,
 	tuiSelectionPaint,
 	tuiRender,

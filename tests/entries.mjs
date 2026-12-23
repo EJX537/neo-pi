@@ -169,6 +169,24 @@ await checkAsync("a bash cell resolves by its recorded id on a rebuild and by it
 	liveCell.setComplete(0, false);
 });
 
+await checkAsync("past a compaction a tool cell resolves by its call, and a new bash cell never takes an old run", async () => {
+	const { manager, chat, ui } = await boot();
+	const call = { type: "toolCall", id: "call-old", name: "read", arguments: { path: "x" } };
+	const id = manager.appendMessage(assistantMessage([call], "toolUse"));
+	manager.appendMessage(bashMessage("npm test"));
+	const kept = manager.appendMessage(userMessage("kept"));
+	manager.appendCompaction("what came before", kept, 1000);
+	assert.ok(!manager.buildContextEntries().some((entry) => entry.id === id), "the compaction left the call out");
+	const tool = new agent.ToolExecutionComponent("read", "call-old", { path: "x" }, {}, undefined, ui, process.cwd());
+	chat.addChild(tool);
+	assert.equal(entryOf(tool), id);
+	const bash = new agent.BashExecutionComponent("npm test", ui, false, 1);
+	chat.addChild(bash);
+	const found = entryOf(bash);
+	bash.setComplete(0, false);
+	assert.equal(found, undefined, "the run is not saved yet");
+});
+
 await checkAsync("a cell that belongs to no message returns undefined", async () => {
 	const { chat } = await boot();
 	const status = new tui.Text("status line");

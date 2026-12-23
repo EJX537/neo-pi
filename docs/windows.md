@@ -23,7 +23,7 @@ buffers](#the-built-in-buffers) and [Float windows](#float-windows).
 | `src/windows/windows.ts` | `openWin`, `winClose`, `winSetBuf`, `setCurrentWin`, `winScroll`, `winMove`, `defaultTree`, the movement helpers, `setWindowSeparators`, `winSetConfig` |
 | `src/windows/floats.ts` | the float window: `FloatView` (the overlay component), `openFloat`, the attach and detach of its overlay, `floatRect`, `focusFloat` |
 | `src/windows/layout.ts` | `openLayout`: the spec, its sizes, and the handle that closes it |
-| `src/windows/mount.ts` | the four pi patches (`setLayoutRoot`, `applySearchHighlights`, `switchTuiMode`, `dispatchMouseToLayout`), `takeScreen` and `releaseScreen`, `adopt` and `leave`, `holdPrompt`, and the dock decision |
+| `src/windows/mount.ts` | the five pi patches (`setLayoutRoot`, `refreshSearch`, `applySearchHighlights`, `switchTuiMode`, `dispatchMouseToLayout`), `takeScreen` and `releaseScreen`, `adopt` and `leave`, `holdPrompt`, and the dock decision |
 | `src/windows/pane.ts` | one window's view of a line buffer: the height, the width guard, the mouse hook |
 | `src/windows/tree.ts`, `src/windows/separator.ts` | the `HStack`/`VStack` tree, the sizing helpers (`shared`, `fixed`, `growing`, and `auto`), and the cells drawn between windows |
 | `src/windows/state.ts` | the state, on `globalThis` under `Symbol.for("pi.neo-pi.windows.v3")`; the tiled tree and the ordered list of floats |
@@ -75,7 +75,8 @@ one layout's `separators` option.
 
 `openWin` puts the new window on the side `config.split` names, taking half of the
 target's place, or the cells `config.size` names. The target is `config.win`, else the
-current window, else the session window. `OpenConfig` also takes `focusable`. With
+current window, else the session window. `OpenConfig` also takes `focusable`, and
+`separator: false` for a window a cell or so wide that draws no line beside it. With
 `{ float: FloatConfig }` in place of `split`, the new window is a float instead; see
 [Float windows](#float-windows).
 
@@ -563,6 +564,7 @@ Windows live in pi's fullscreen layout only. Two pi internals are patched, both 
 | Target | What the layer does |
 | --- | --- |
 | `tuiSetLayoutRoot` (`TuiAltScreen.setLayoutRoot`) | takes pi's root, hands pi the tree's own component in its place, and sees `undefined` when pi leaves fullscreen |
+| `tuiRefreshSearch` (`TuiAltScreen.refreshSearch`) | lays the frame out once more when a pane or a separator got another height, so it draws at that height in this frame |
 | `tuiSearchHighlights` (`TuiAltScreen.applySearchHighlights`) | records where each component landed on the painted frame, before the search runs |
 
 The painted frame is where every window's place, every separator's cells and `ctrl+w`
@@ -615,6 +617,8 @@ Splits draw neovim's separators between their windows, on by default:
 | `─` | between windows stacked |
 | `┬`, `┴`, `├`, `┤`, `┼` | where a separator meets one across the other axis |
 
+- A `│` that ends at pi's blank row under the transcript runs through it, so it meets the prompt or
+  the status bar below.
 - The cells come off the windows' area, not pi's prompt dock: the separator is one fixed
   cell of the split, so at 60 columns two windows take 30 and 29.
 - The cells along the current window's edge take the theme's accent colour; the rest take the

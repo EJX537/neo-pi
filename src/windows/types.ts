@@ -130,6 +130,8 @@ export interface SplitConfig {
 	size?: Size;
 	/** Whether `ctrl+w` movement and cycling stop at the new window; `true` without one. */
 	focusable?: boolean;
+	/** `false` draws no separator beside the new window, for one a cell or so wide. The user's setting without one. */
+	separator?: boolean;
 }
 
 /** A window outside the tree, shown as one pi-tui overlay over the fullscreen mount. */
@@ -223,6 +225,8 @@ export interface Window extends Win {
 	 * float's overlay component; undefined outside a mount, and for a float no mount draws.
 	 */
 	view?: Component;
+	/** Whether its boundaries hold no separator, whatever its split draws. */
+	bare?: boolean;
 	/** The pane behind `view` when the window shows a line buffer. */
 	pane?: Pane;
 }

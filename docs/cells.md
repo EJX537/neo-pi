@@ -156,8 +156,10 @@ const handle = neo.ui.attachBelow(cell, component);   // AttachHandle
 handle.close();   // removes the rows; harmless twice
 ```
 
-One attachment exists per cell: attaching again to the same cell replaces the first, and the
-earlier handle's `close` does nothing. Attachments on different cells coexist. An attachment
+One attachment exists per cell and slot: attaching again to the same cell and slot replaces the
+first, and the earlier handle's `close` does nothing. A third argument, `{ slot, reveal }`, names a
+slot, so two extensions can attach to one cell, and `reveal: false` keeps the rows from scrolling the
+view. Rows without a slot come first below the cell, then the slots by name. Attachments on different cells coexist. An attachment
 ends when its cell leaves the transcript. Rows that grow scroll into view. The cell matches a
 container entry that is the cell itself or a single-child wrapper (`child` field), such as pi's
 `MouseRegion` around a thinking block. Outside fullscreen, and before pi-tui 1.11,
