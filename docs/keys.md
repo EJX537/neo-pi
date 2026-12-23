@@ -251,7 +251,8 @@ The modes are `normal` (NORMAL, accent), `insert` (INSERT, success), `visual`
 (VISUAL, warning), `visualCells` (V-CELLS, warning) and `picker` (PICKER, no
 color). The session's cursor is a cell (`src/defaults/cells.ts`): `j` and `k`
 move it, `g g` and `G G` jump to the ends, `l` goes down into a character caret in
-the message, and `enter` toggles what is under the cursor.
+the message, and `enter` toggles what is under the cursor. The terminal's own cursor
+follows that caret, and draws it when pi's `showHardwareCursor` is on.
 
 `normal`, `visual` and `visualCells` take counts; `insert` and `picker` type digits.
 A count repeats a relative motion (`3j`, `2w`, `4l`, `3 ctrl+e`, `2 ]`), and stops at

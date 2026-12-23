@@ -249,3 +249,13 @@ function tintColumns(line: string, x: number, width: number, tint: Tint, columns
 	const start = backgroundAfter(before, undefined);
 	return compositeTuiLine(line, `${shiftBackgrounds(middle + pad, tint, start)}\x1b[0m`, x, width, columns);
 }
+
+/** The layout box of `scrollView` in the frame under `box`. */
+export function findScrollBox(box: LayoutBoxInternals, scrollView: object): LayoutBoxInternals | undefined {
+	if (box.scrollView === scrollView) return box;
+	for (const child of box.children) {
+		const found = findScrollBox(child, scrollView);
+		if (found) return found;
+	}
+	return undefined;
+}

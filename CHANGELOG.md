@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+The api does not break.
+
+- The terminal's own cursor follows the caret in a message. It was hidden, at the last place written.
+
 ## 0.1.2
 
 Primitives for an editor at a transcript cell. The api does not break.

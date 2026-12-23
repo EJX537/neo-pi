@@ -173,6 +173,16 @@ export function caretOf(): { message: Component; row: number } | undefined {
 	return shared.message && shared.caret ? { message: shared.message, row: shared.caret.row } : undefined;
 }
 
+/** Which end of pi's selection the caret is, and whether that selection is a visual range. */
+export function caretEnd(): { end: "start" | "end"; range: boolean } | undefined {
+	const { caret, anchor } = shared;
+	if (!caret || !shared.message) return undefined;
+	const range = anchor !== undefined;
+	return { end: anchor && anchorIsFirst(anchor, caret) ? "end" : "start", range };
+}
+
+const anchorIsFirst = (anchor: Caret, caret: Caret) => anchor.row < caret.row || (anchor.row === caret.row && anchor.col <= caret.col);
+
 /** Enter the message of the session's cursor cell. False when there is none. */
 export function enterMessage(h: PiHost): boolean {
 	if (!ensureCursor(h)) return false;
@@ -514,8 +524,7 @@ function placeCaret(h: PiHost): boolean {
 		shared.anchorMark = anchorAt?.mark;
 	}
 	const a = other ?? cursor;
-	const anchorFirst = a.row < cursor.row || (a.row === cursor.row && a.col <= cursor.col);
-	const [start, endAt] = anchorFirst ? [a, cursor] : [cursor, a];
+	const [start, endAt] = anchorIsFirst(a, cursor) ? [a, cursor] : [cursor, a];
 	const scrollView = t.getPrimaryScrollView() as object | undefined;
 	t.selectionAnchor = { row: top + start.row, col: start.col, scrollView };
 	// A selection that ended inside a double-width character would cut it in half on screen.

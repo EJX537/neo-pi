@@ -495,6 +495,55 @@ test("l enters the message: a caret drawn by pi's selection; motions stay inside
 	press("\x1b");
 });
 
+test("the terminal's cursor follows the caret in a message", () => {
+	const cursor = () => {
+		terminal.out.length = 0;
+		frame();
+		const output = terminal.out.join("");
+		assert.ok(!output.includes(piTui.CURSOR_MARKER), "the marker does not reach the terminal");
+		const move = [...output.matchAll(/\x1b\[(\d+);(\d+)H/g)].at(-1);
+		return { row: Number(move?.[1]) - 1, col: Number(move?.[2]) - 1, shown: output.includes("\x1b[?25h") };
+	};
+	const caret = (point, col = point.col) => ({ row: point.row - tui.getPrimaryScrollView().scrollTop, col, shown: true });
+	const inverted = () => tui.previousScreen.some((line) => line.includes("\x1b[7m"));
+	while (modes.current().context !== "session" || modes.current().mode !== "normal") press("\x1b");
+	const wide = new agent.UserMessageComponent("wide \u4f60\u597d end");
+	chat.addChild(wide);
+	tui.requestRender(true);
+	frame();
+	try {
+		modes.setPath([wide]);
+		press("l");
+		press("0");
+		const first = tui.selectionAnchor.col;
+		assert.deepEqual({ ...cursor(), shown: false }, { ...caret(tui.selectionAnchor), shown: false }, "placed while pi hides it");
+		assert.ok(inverted(), "a hidden cursor leaves the caret to the selection");
+		tui.setShowHardwareCursor(true);
+		for (const key of ["l", "w", "$", "0"]) {
+			press(key);
+			assert.deepEqual(cursor(), caret(tui.selectionAnchor), `after ${key}`);
+			assert.ok(!inverted(), "the terminal draws the caret, not the selection too");
+		}
+		press("w");
+		press("v");
+		press("l");
+		assert.deepEqual(cursor(), caret(tui.selectionFocus, first + 7), "on the range's last character, not past it");
+		assert.ok(inverted(), "a visual range is painted");
+		press("o");
+		assert.deepEqual(cursor(), caret(tui.selectionAnchor), "o puts it on the other end");
+		press("\x1b");
+		tui.getPrimaryScrollView().scrollTo(0, { disableFollow: true });
+		assert.equal(cursor().shown, false, "hidden while the caret is out of view");
+		press("\x1b");
+		assert.equal(cursor().shown, false, "hidden on a cell");
+	} finally {
+		tui.setShowHardwareCursor(false);
+		chat.removeChild(wide);
+		tui.requestRender(true);
+		frame();
+	}
+});
+
 const { SELECTION_COLUMNS } = await jiti.import(new URL("../src/copy/protocol/index.ts", import.meta.url).pathname);
 
 /** A cell shaped like a code block: a chrome row first, then content behind a four-column gutter. */

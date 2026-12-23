@@ -74,6 +74,7 @@ the parent's method as it is at call time. A later patch on the parent still run
 | `TuiAltScreen.getSelectionColumns` | `neo-pi.copy` (10), `neo-pi.copy.table` (0) |
 | `TuiAltScreen.getActiveSelectionText` | `neo-pi.copy.table` (0), `neo-pi.copy` (-10) |
 | `TuiAltScreen.doRender` | `neo-pi.copy` (-10), `neo-pi.focus` (-20) |
+| `TuiAltScreen.applySelection` | `neo-pi.caret-cursor` (10), `neo-pi.copy` (-10) |
 | `ScrollView.updateLayout` | `neo-pi.focus` (0) |
 | `Container.renderChildLines` | `neo-pi.attach` (0) |
 | `InteractiveMode.addMessageToChat` | `neo-pi.messages` (0) |
@@ -93,7 +94,7 @@ The layers on pi internals, by owner: `neo-pi/blocks` (the layer on `updateConte
 `handleMouse`, and the press claim around `dispatchMouseToLayout`), `neo-pi/user` (`neo-pi.user-cell`: the one layer that
 calls the `registerUserCellRenderer` hook), `neo-pi/copy`
 (table-selection, selection-source, and selection-paint: `TuiAltScreen.applySelection`, where a
-selection reads the layout it is drawn on rather than `currentLayout`, which is the frame before), `mermaid` (patch, debug), `neo-pi/ui` (pointer, glass,
+selection reads the layout it is drawn on rather than `currentLayout`, which is the frame before), `neo-pi/defaults` (owner `neo-pi.caret-cursor`: the terminal's cursor at a message's caret, on the same target), `mermaid` (patch, debug), `neo-pi/ui` (pointer, glass,
 float, live), `neo-pi/display` (`neo-pi.display.fallback-title`: the readable title on a tool pi draws
 from its raw name; the thinking label is pi's own Markdown transformer, not a patch), `tool-display`
 (user-message box, tool-rail), `pi-identity`,

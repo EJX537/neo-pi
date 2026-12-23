@@ -43,6 +43,7 @@ import { getCurrentWin, windowBindings, windowCommands } from "../windows/index.
 import { ensureSurface } from "../windows/surfaces.ts";
 import { FOOTER_CONTEXT, MSG_CONTEXT, STATUS_CONTEXT } from "../windows/types.ts";
 import { cellCommands, cellMotionKeys, cellProvider, ensureCursor, SESSION, transcriptView } from "./cells.ts";
+import { installCaretCursor } from "./caret-cursor.ts";
 import { showHelpMenu } from "./help-menu.ts";
 import { INPUT, INSERT, NORMAL, VISUAL } from "./ids.ts";
 import { PICKER, registerPickers } from "./pickers.ts";
@@ -279,6 +280,7 @@ export function registerDefaults(): () => void {
 		endSelectionsOnLeave(),
 		// What a selection copies and highlights: pi's mouse drag and the visual modes share it.
 		installCopy(),
+		installCaretCursor(),
 		...Object.entries(commands).map(([id, command]) => registerCommand(id, command)),
 		...Object.entries(windowCommands).map(([id, command]) => registerCommand(id, command)),
 		setLayer({ source: "neo-pi.defaults", priority: NATIVE_PRIORITY, aliases: { leader: "space" }, bindings }),

@@ -20,7 +20,7 @@ import { patch } from "../patch/patch.ts";
 import { scrollViewUpdateLayout, tuiRender, tuiSearchHighlights, type LayoutBoxInternals } from "../patch/targets.ts";
 import { type Color, colorToOklch, oklchColor, rgbColor } from "@earendil-works/pi-tui";
 import { childHeight } from "../patch/children.ts";
-import { childLinesOf, indexSpans, layoutRootOf, linesWithin, locate, locateAll, paint, plainText, type Span } from "./locate.ts";
+import { childLinesOf, findScrollBox, indexSpans, layoutRootOf, linesWithin, locate, locateAll, paint, plainText, type Span } from "./locate.ts";
 import { attachmentOf, liveAttachments, type Attachment } from "./attach.ts";
 import { Tint } from "./tint.ts";
 import { focusProviders, type PiHost } from "./surfaces.ts";
@@ -460,16 +460,6 @@ export class Focus {
 	private tintCache: { colors: unknown; base: Color | undefined; focus: Tint; region: Tint; flash: Tint } | undefined;
 	/** The terminal's own background, which rows without a background of their own show. */
 	private terminalBackground: Color | undefined;
-}
-
-/** The layout box of `scrollView` in the frame under `box`. */
-function findScrollBox(box: LayoutBoxInternals, scrollView: object): LayoutBoxInternals | undefined {
-	if (box.scrollView === scrollView) return box;
-	for (const child of box.children) {
-		const found = findScrollBox(child, scrollView);
-		if (found) return found;
-	}
-	return undefined;
 }
 
 /** The content height of a container, from its last render. */
