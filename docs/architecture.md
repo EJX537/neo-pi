@@ -41,7 +41,7 @@ consumer imports is evaluated again for that consumer. The client reaches 11 mod
 `tui.ts`, and `log/index.ts`, which reaches nothing inside `src/`.
 
 The client forwards to the api in the slot `neo-pi.api.v1` (`src/api/slot.ts`). neo-pi's factory
-calls `installApi()` (`src/api/install.ts`) as the first statement of its factory. It stores
+calls `installApi()` (`src/api/install.ts`) right after it opens the log. It stores
 the `neo` that `src/api/neo.ts` builds from neo-pi's own modules there, and replays
 the registrations clients queued. pi may load neo-pi at any place in its order, so each member
 of the client works in one of four ways:
@@ -50,7 +50,7 @@ of the client works in one of four ways:
 | --- | --- | --- |
 | constant | `keys.ANY`, `keys.EXTENSION_PRIORITY`, `keys.NATIVE_PRIORITY`, `defaults.TREE`, `defaults.RESUME`, `defaults.PICKER`, the `copy` keys | defined in the client |
 | patch | `neo.patch.*` but `toolDefinition` | the real function: `patch.ts` keeps its own registry on `globalThis` |
-| registration | `QUEUED` in `client.ts`: the `keys` and `cells` calls that return a disposer | queued, and the call returns a disposer |
+| registration | `QUEUED` in `client.ts`: the `keys` and `cells` calls that return a disposer, and `ui.registerTool` | queued, and the call returns a disposer |
 | forwarded | the rest | throws a named error |
 
 A disposer drops its registration while it waits and ends it once it ran. A queued call that
@@ -158,23 +158,23 @@ One row per directory. Main files are the ones a change usually starts from.
 | `actions/` | The menu on a transcript cell, opened by a right-click or `.`, and the commands that run a cell's action from a key | `index.ts` (`installActions`), `hover.ts` (`patchCell`, `patchMouseDispatch`), `menu.ts`, `commands.ts`, `toggle.ts`, `target.ts`, `state.ts` |
 | `api/` | The consumer api, the internal barrel, and the reload holds | `client.ts` (`neo` for consumers), `slot.ts` and `install.ts` (`installApi`, the queue), `neo.ts` (the `neo` neo-pi installs), `index.ts` (`registerSurface`, `getModes`, `runSlash`, `runAction`, `NATIVE_PRIORITY`, `EXTENSION_PRIORITY`), `reload.ts` (`holdReload`, `activeHolds`, `dropHolds`) |
 | `blocks/` | The one layer on `AssistantMessageComponent.updateContent`, and the splitters that turn part of a reply into a block | `layer.ts` (`installBlocks`), `registry.ts` (`registerBlockSplitter`), `cells.ts` (`installBlockCells`), `code.ts` (`registerCodeRenderer`), `fences.ts`, `table.ts`, `markdown.ts` |
-| `cells/` | The cell protocol: which components are cells, what a kind offers, and how a kind folds | `registry.ts` (`registerCell`, `cellTypeOf`, `onCellRegistered`), `actions.ts` (`cellActions`, `registerCellAction`), `folds.ts`, `parts.ts` (`cellPartAt`), `clipboard.ts` (`copyPngToClipboard`) |
+| `cells/` | The cell protocol: which components are cells, what a kind offers, and how a kind folds | `registry.ts` (`registerCell`, `cellTypeOf`, `onCellRegistered`), `actions.ts` (`cellActions`, `registerCellAction`), `folds.ts`, `parts.ts` (`cellPartAt`), `entries.ts` (`entryOf`), `clipboard.ts` (`copyPngToClipboard`) |
 | `copy/` | What a fullscreen selection copies and highlights, from source text rather than screen rows | `selection.ts` (`installSelection`), `table.ts` (`installTableSelection`), `protocol/`, `markdown.ts`, `messages.ts`, `box.ts`, `tool-cell.ts`, `settings.ts`, `index.ts` (`installCopy`) |
 | `core/` | The application-independent modal-key model, and the one read of a shared `globalThis` slot | `types.ts`, `registry.ts` (`registry`, `registerContext`, `setLayer`), `keymap.ts` (`compile`), `machine.ts` (`Machine`), `config.ts` (`userLayer`), `help.ts`, `describe.ts`, `global.ts` (`sharedState`) |
 | `defaults/` | pi's native set, registered through the api like any extension | `index.ts` (`registerDefaults`), `cells.ts` (`SESSION`), `message.ts` (`MESSAGE`), `caret-cursor.ts`, `visual.ts`, `prompt.ts`, `prompt-visual.ts`, `viewport.ts`, `pickers.ts` (`TREE`, `RESUME`, `PICKER`), `help-menu.ts`, `ids.ts` (`NORMAL`, `INSERT`, `VISUAL`, `INPUT`), `editor.ts` (`EditorInternals`) |
 | `display/` | The two things neo-pi adds to pi's own drawing, and their switches | `fallback-title.ts`, `thinking-label.ts`, `settings.ts` (`displaySettings`, `readDisplay`), `index.ts` (`installDisplay`) |
 | `extension/` | The factory pi loads: checks that one copy runs and that pi is in the verified range, installs everything, runs the session, and tears it down | `index.ts`, `guard.ts` (`claimInstance`, `releaseInstance`), `pi-version.ts` (`takePiVersionWarning`, `piVersionWarning`) |
-| `host/` | Runs the core against pi's input, focus and UI, and loads the config files | `host.ts` (`Host`), `surfaces.ts` (`registerSurface`, `subscribe`), `focus.ts` (`Focus`), `indicator.ts` (`showIndicator`, `claimIndicator`, `formatMode`), `hint.ts`, `keys.ts`, `jump-hint.ts`, `locate.ts`, `tint.ts`, `editor-cursor.ts`, `editor-layout.ts` (`wrapEditorLayout`), `immediate.ts` (`renderConsumedKey`), `autocomplete.ts` (`closeAutocomplete`), `renderer.ts` (`onRendererStart`), `user-config.ts` (`loadUserConfig`, `loadDisplaySettings`), `code-config.ts` (`loadCodeConfig`, `Config`) |
+| `host/` | Runs the core against pi's input, focus and UI, and loads the config files | `host.ts` (`Host`), `surfaces.ts` (`registerSurface`, `subscribe`), `focus.ts` (`Focus`), `indicator.ts` (`showIndicator`, `claimIndicator`, `formatMode`), `hint.ts`, `keys.ts`, `jump-hint.ts`, `locate.ts`, `attach.ts` (`attachBelow`), `tint.ts`, `editor-cursor.ts`, `editor-layout.ts` (`wrapEditorLayout`), `immediate.ts` (`renderConsumedKey`), `autocomplete.ts` (`closeAutocomplete`), `renderer.ts` (`onRendererStart`), `user-config.ts` (`loadUserConfig`, `loadDisplaySettings`), `code-config.ts` (`loadCodeConfig`, `Config`) |
 | `live/` | Animated glyphs, written between frames without a re-render | `index.ts` (`live`, `spinner`, `elapsed`, `dropLive`, `installLive`), `layer.ts`, `state.ts` |
 | `log/` | The one place every failure goes: a ring of entries on `globalThis`, `neo-pi.log` in pi's agent directory, and a notice for the user | `index.ts` (`record`, `capture`, `installLog`, `forgetNotices`, `logEntries`, `describeLog`) |
 | `notices/` | Ephemeral messages over a covering layout: pi transcript layers, `neo.notify`, the float and `msg` window views, the history ring and its pager | `install.ts` (`installNotices`), `source.ts`, `state.ts`, `config.ts` (`readMessages`), `notify.ts` (`notify`), `render.ts`, `float.ts`, `window.ts`, `pager.ts` (`openPager`, `closePager`), `view.ts` |
-| `patch/` | Layered patches on pi internals, one wrapper per method per process | `patch.ts` (`patch`, `original`, `owners`), `targets.ts`, `tui.ts` (`captureTui`), `interactive.ts` (`toolDefinition`), `reload.ts`, `README.md` |
+| `patch/` | Layered patches on pi internals, one wrapper per method per process | `patch.ts` (`patch`, `original`, `owners`), `targets.ts`, `tui.ts` (`captureTui`), `interactive.ts` (`toolDefinition`), `messages.ts` (the message behind a live component), `children.ts` (a container's rows on every supported pi), `reload.ts`, `README.md` |
 | `preview/` | A session's entries drawn the way pi's log draws them, at a width | `index.ts` (`drawPreview`), `entry.ts`, `cells.ts`, `compact.ts`, `cache.ts`, `still.ts`, `types.ts` |
 | `resize/` | Draws the cells on screen first after a terminal resize, and the rest when the width holds still or input arrives | `index.ts` (`installResize`) |
 | `ui/` | Components and helpers other extensions draw with, reached through `neo.ui`; no index | `frame.ts`, `lines.ts`, `rows.ts`, `chips.ts`, `folds.ts`, `action-strip.ts`, `tool-frame.ts`, `tool-box.ts`, `cell-chrome.ts`, `tool-glyph.ts`, `tool-name.ts`, `tool-style.ts`, `spinner.ts`, `glass.ts`, `pointer.ts`, `ansi.ts`, `fit.ts`, `text.ts`, `nerd-fonts.ts`, `output-pad.ts`, `view-repaint.ts` |
 | `user/` | The hook an extension draws user messages with; neo-pi owns the one patch that calls it | `cell.ts` (`registerUserCellRenderer`), `layer.ts` (`installUserCell`) |
 | `wheel/` | Velocity-based wheel acceleration in fullscreen on macOS | `index.ts` (`installWheel`) |
-| `windows/` | Buffers and windows, modelled on neovim, inside pi's fullscreen layout, and floats outside the tree, drawn as pi-tui overlays on the fullscreen mount; pi's transcript and its prompt dock are built-in buffers in the default tree (design, see `windows.md`) | `windows.ts` (`openWin`, `winClose`, `winMove`, `winSetConfig`), `floats.ts` (`FloatView`, `openFloat`, the overlay attach and detach, `floatRect`, `focusFloat`), `buffers.ts` (`createBuf`, `sessionBuf`, `statusBuf`, `promptBuf`, `footerBuf`), `tree.ts` (`auto`), `layout.ts` (`openLayout`), `pane.ts`, `separator.ts`, `size.ts`, `keys.ts` (`windowBindings`), `mount.ts` (`installWindows`, `adoptMounted`, the default tree, the `switchTuiMode` layer), `surfaces.ts`, `events.ts` (`on`), `state.ts`, `types.ts`; `winSetConfig`, `statusBuf`, `promptBuf`, `footerBuf`, `auto` and the default tree follow the design |
+| `windows/` | Buffers and windows, modelled on neovim, inside pi's fullscreen layout, and floats outside the tree, drawn as pi-tui overlays on the fullscreen mount; pi's transcript and its prompt dock are built-in buffers in the default tree (see `windows.md`) | `windows.ts` (`openWin`, `winClose`, `winMove`, `winSetConfig`, `defaultTree`), `floats.ts` (`FloatView`, `openFloat`, the overlay attach and detach, `floatRect`, `focusFloat`), `buffers.ts` (`createBuf`, `sessionBuf`, `statusBuf`, `promptBuf`, `footerBuf`), `tree.ts` (`auto`), `layout.ts` (`openLayout`), `pane.ts`, `separator.ts`, `size.ts`, `keys.ts` (`windowBindings`), `mount.ts` (`installWindows`, `adoptMounted`, the `switchTuiMode` layer), `surfaces.ts`, `events.ts` (`on`), `state.ts`, `types.ts` |
 
 Outside `src/`: `package.json` (exports and the `pi.extensions` entry), `neo-pi.schema.json`
 (validates `neo-pi.json`), `README.md`, `TODO.md` and `docs/` (this file, `keys.md`, `windows.md` and `cells.md`).
@@ -186,7 +186,8 @@ Outside `src/`: `package.json` (exports and the `pi.extensions` entry), `neo-pi.
 | Phase | What it does | Why |
 | --- | --- | --- |
 | Load | `guard.ts`, the entry's first import, then `claimInstance()` after every import | a copy from another directory is refused before any module installs a patch layer; a copy whose later import throws leaves no claim |
-| Load | `installBlocks(pi)`, `installBlockCells()` | pi may draw a transcript before `session_start`, and every reply goes through it |
+| Load | `installLog({ dir })`, `installApi()` | failures reach the log file before a session UI exists, and registrations queued by extensions loaded earlier replay |
+| Load | `installBlocks()`, `installBlockCells()` | pi may draw a transcript before `session_start`, and every reply goes through it |
 | Load | `installWindows()` | the window tree takes pi's root as pi sets it, and pi mounts before a late load such as `/reload`; one layer on `switchTuiMode` detaches every float window's overlay before pi checks its overlay stack and attaches them again after it |
 | Load | `installResize()` | its layers sit on the renderer's prototype and on `Container`, so they need no session |
 | Load | `installNotices()` | layers on `showError`, `showWarning` and `showStatus`, and syncs the notice views on notice, cover and TUI-switch changes |
@@ -201,7 +202,7 @@ At `session_start`, in this order:
 | Step | Call | What it does |
 | --- | --- | --- |
 | 1 | `stop?.()` | tears down a host left from an earlier session |
-| 2 | `setCopyCwd(...)` | copy settings read the session's project, and skip it when the project is untrusted |
+| 2 | `installLog({ dir, notice })`, `setCopyCwd(...)` | failures from here on also show in the session's UI; copy settings read the session's project, and skip it when the project is untrusted |
 | 3 | `takeQueueErrors()`, then `takePiVersionWarning()` | reports queued registration failures, and warns when pi is outside `piVersions` or its version or range cannot be read |
 | 4 | `ctx.mode !== "tui"` returns | print and rpc sessions get no UI layer |
 | 5 | `captureTui(ctx.ui)`, then return when it is undefined | gets pi's fullscreen TUI, and stops when there is none |
@@ -231,6 +232,7 @@ At `session_shutdown`:
 | `stop?.()`, the teardown | the host, the terminal-input listener, the renderer listener, the indicator, the native set, the two config commands, the user and code layers, `surfaces().api` | the patch wrappers, and every block, cell and hook registration |
 | `stopLive()` | the animation timer and the in-place writes | the layer on `applyLineResets` that strips the markers, since a cached line still holds them |
 | `stopActions()` | the cell commands and the session watching | the menu and mouse press patches |
+| `queueUntilInstall()`, only when `reason` is `"reload"` | direct registrations: they wait for the copy the reload loads | the old api, which serves draws until then |
 | `closePager()` | the message history pager layout and its cover token | visible notices and the history ring |
 | `releaseInstance()`, only when `reason` is `"reload"` | this copy's claim on the process | the import check that still refuses a second copy beside a live one |
 
@@ -414,7 +416,8 @@ variables change what they run against:
   install under `~/.pi/agent/install/releases/<version>/node_modules`.
 - `NEO_PI_CONSUMERS=/path/to/extensions` names an extensions directory that holds neo-pi's
   consumers. The checks that draw `tool-display`, `neo-pi-code-cell`, `session-tree`,
-  `neo-pi-statusline`, `dynamic-bash-cell` or `subagents` through neo-pi run only then. Without
+  `neo-pi-statusline`, `dynamic-bash-cell`, `pi-subagent-systems` or `pi-workflows` through neo-pi
+  run only then. Without
   it, they report as skipped.
 
 | Suite | Area |
@@ -439,6 +442,10 @@ variables change what they run against:
 | `preview` | the session preview and its cache |
 | `patch` | `src/patch` itself: order, replacement, disposal, errors |
 | `reload-hold` | holds on both reload paths |
+| `attach` | rows attached below a cell: growth, close, a removed cell, the cursor |
+| `entries` | `entryOf`: the session entry behind a cell |
+| `log` | the log: repeats, notices, the file and its rotation, `capture` |
+| `memory-guard` | no checks: the harness's guard, which kills a suite that holds over 4 GB |
 | `live` | live glyph slots: markers, in-place writes, cut slots, `requestRepaint` |
 | `counts`, `speed-review`, `final-review`, `patch-review` | counts, the cost of a key and a frame, and edge cases across areas |
 | `pi-version` | `piVersions` and the warning outside it |

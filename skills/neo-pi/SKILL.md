@@ -73,7 +73,7 @@ worked examples and pitfalls.
 | Refuse `/reload` while background work runs | `../../docs/architecture.md`: "Reload holds" |
 | Show a notice over a covering layout | `../../docs/windows.md`: "Notices" |
 
-Each of `keys.md`, `windows.md` and `cells.md` ends with a "Pitfalls" section. Read it before
+Each of `keys.md`, `windows.md` and `cells.md` has a "Pitfalls" section near its end. Read it before
 you finish.
 
 ## A minimal extension

@@ -5,8 +5,7 @@
  * toggles the whole cell. An item closed from inside its body leaves the caret on its head.
  *
  * Each kind decides through `CellType.toggle` what toggling means for it, and pi's own kinds flip
- * the same `expanded` flag a left click flips. Nothing here moves a cursor: the key acts where the
- * reader already is.
+ * the same `expanded` flag a left click flips. The session's cursor stays where it is.
  */
 
 import type { Component } from "@earendil-works/pi-tui";

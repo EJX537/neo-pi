@@ -4,7 +4,10 @@ Open work. Finished work goes in `CHANGELOG.md`.
 
 ## An editor at a cell
 
-Place a text editor in a float anchored to a transcript cell.
+Place a text editor in a float anchored to a transcript cell. neo-pi-inline-editor already draws
+pi's main editor below a cell, with `neo.ui.attachBelow` and `neo.windows.holdPrompt`: the editor
+stays in `editorContainer`, and only its rows move. What is left is an editor in a window of its
+own.
 
 - A component buffer can host the editor. Use a second `Editor` instance: moving pi's main
   editor out of `editorContainer` would break pi's own references to it.
@@ -52,8 +55,20 @@ Options:
 - Publish the colour on `ModeState` as a resolved role, so a consumer that maps modes itself
   (neo-pi-statusline) can drop its copy.
 
+## Publish to npm from a tag
+
+npm is behind the GitHub tags: neo-pi is at 0.1.1 there and dynamic-bash-cell at 0.1.0, since a
+manual `npm publish` asks for 2FA each time. npm's trusted publishing lets a GitHub Actions
+workflow publish without a code or a stored token.
+
+- Add a workflow to both repos that runs `npm publish` when a `v*` tag is pushed.
+- On npmjs.com, link each package to its GitHub repo and workflow. This is done once per package,
+  by hand.
+- Publish neo-pi first, then raise dynamic-bash-cell's `"neo-pi": "^0.1.0"` to `^0.1.3`: its hover
+  highlight and its type check need that version.
+- Until then, consider putting the GitHub install before the npm one in the READMEs.
+
 ## Before 1.0.0
 
 - **`windows` is unstable.** Settle the buffer types, the float options and the built-in
   buffers. See "Unstable areas" in `docs/architecture.md`.
-- **npm.** `package.json` keeps `"private": true`. Remove it to publish.

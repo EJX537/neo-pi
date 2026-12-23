@@ -14,8 +14,8 @@ A cell symbol is in `neo.cells`, and the cell protocol comes with it: `registerC
 `registerCellAction`, `cellActions`, `CellType` and `copyPngToClipboard`. A patch is in
 `neo.patch`, and the UI elements are in `neo.ui`.
 
-`neo.copy` is the protocol only. It holds the four protocol symbols, their interfaces, and the
-row and table helpers. The pipeline that reads it (`src/copy/`) is not exported, and neo-pi
+`neo.copy` is the protocol only. It holds the four protocol symbols and `insideMargin`, and the
+protocol's interfaces come as types. The pipeline that reads it (`src/copy/`) is not exported, and neo-pi
 installs it with its defaults (`src/defaults/index.ts`).
 
 ## Map
@@ -97,8 +97,8 @@ release ??= neo.cells.registerCellAction("code", "run", (cell) => {
 ```
 
 The same id replaces the action in place, so a reload re-registers rather than stacks.
-`../pi-subagent-systems/src/client/extension/cells.ts` adds `stop`, `watch`, `steer`, `apply`, `discard`
-and `continue` to the `tool` kind this way. Adding an action does not bind a key: the
+`../pi-subagent-systems/src/client/extension/cells.ts` adds `stop`, `watch`, `steer`, `apply`, `discard`,
+`continue` and `copyResult` to the `tool` kind this way. Adding an action does not bind a key: the
 owner registers the command, so dynamic-bash-cell registers `cell.run` itself, and binds no key.
 
 ### `isCell` and `messageOf`
@@ -232,8 +232,8 @@ fullscreen, and mouse input reaches cells only there; outside fullscreen no moda
 ### Toggling
 
 `CellType.toggle(cell, row)` returns whether it toggled an item instead of the cell.
-neo-pi does not read that flag: `toggleAtCursor` calls
-`type.toggle(cell, place?.row)` and discards the result.
+`toggleAtCursor` reads that answer: when an item toggled and the caret was in its open body, the
+caret moves up to the item's head.
 
 | Kind | What `toggle` does |
 | --- | --- |
@@ -255,7 +255,7 @@ that does it, so no extension patches `AssistantMessageComponent.updateContent`.
 
 | File | Holds |
 | --- | --- |
-| `src/blocks/layer.ts` | `installBlocks(pi)`: the layer, its `onError` notice, and the order the splitters run in |
+| `src/blocks/layer.ts` | `installBlocks()`: the layer, its `onError` notice, and the order the splitters run in |
 | `src/blocks/registry.ts` | `registerBlockSplitter`, `blockSplitters`, `BlockSplitter`, `BlockRequest` |
 | `src/blocks/code.ts` | `registerCodeRenderer`, `CodeRenderer`, `CodeBlockSource`, `CodeBlockView` |
 | `src/blocks/cells.ts` | `installBlockCells()`: the splitter for fences and tables, and the table's cell |
@@ -450,9 +450,9 @@ names where the code lives, not an import path.
 | --- | --- | --- |
 | `src/ui/action-strip.ts` | `ActionStrip` | a horizontal strip of action chips with an `esc` hint and a captioned rule, drawn in the cell menu's float window |
 | `src/ui/ansi.ts` | `keepBackground`, `truncate`, `reopenBackground`, `band` | line helpers that keep a row's background through a cut, where pi-tui's reset would clear it |
-| `src/ui/cell-chrome.ts` | `moreCount`, `moreLines`, `earlierLines`, `formatDuration`, `expandKey` | the chrome tool cells share: the `⋮ n more lines ctrl+o` row, the live mark, the duration format |
+| `src/ui/cell-chrome.ts` | `moreCount`, `moreLines`, `earlierLines`, `liveWord`, `formatDuration`, `expandKey` | the chrome tool cells share: the `⋮ n more lines ctrl+o` row, the live mark, the duration format |
 | `src/ui/chips.ts` | `activeChip`, `inactiveChip`, `chipLabel`, `rule` | tab-chip styling after herdr's tab bar: a solid accent chip, a muted chip, an accent rule |
-| `src/ui/fit.ts` | `fit(prefix, middle, suffix, width)` | fits styled pieces into a width, cutting the middle first so the prefix and suffix survive |
+| `src/ui/fit.ts` | `fit(prefix, middle, suffix, width, ellipsis?)` | fits styled pieces into a width, cutting the middle first so the prefix and suffix survive |
 | `src/ui/folds.ts` | `FoldList`, `FoldItem`, `FoldRow`, `isFoldTarget` | rows a reader opens one item at a time, drawn `▸`/`▾`, with one `toggleAt(row)` for a key and a click on an item's head or its open body, and `itemAt(row)` for the pointer's highlight |
 | `src/ui/frame.ts` | `frame` | the rounded frame for full screens and panes, with a label on each edge |
 | `src/ui/glass.ts` | `glass`, `installGlass` | see-through compositing for overlay rows that opt in, blending their blank cells with the row below |
@@ -470,9 +470,10 @@ names where the code lives, not an import path.
 | `src/ui/tool-style.ts` | `registerTool`, `toolStyle`, `ToolStyle`, `ToolGlyph` | the look an extension registers for its own tools: a glyph, a label, or both, on `globalThis` |
 | `src/ui/view-repaint.ts` | `requestRepaint(tui, component?)` | repaints one component without re-rendering pi's screen. A plain `requestRender()` outside fullscreen, and for a component it cannot find |
 
-`src/ui/cell-chrome.ts` is shared by `../neo-pi-code-cell/` and `../dynamic-bash-cell/`. `chips.ts`
-(code cell), `folds.ts`, `tool-frame.ts` and `tool-glyph.ts` (bash cell) are imported too, so
-their signatures are ones other extensions already depend on.
+Other extensions already depend on these signatures. `cell-chrome.ts`, `tool-frame.ts` and
+`tool-glyph.ts` are used by most extensions that draw a tool cell, `folds.ts` by
+`../dynamic-bash-cell/` and `../tool-display/`, and `chips.ts` by `../neo-pi-code-cell/` and
+`../neo-pi-statusline/`.
 
 ## Tool looks
 
@@ -502,7 +503,7 @@ registry and no built-in table draws the wrench and its name split on `_` and `-
 `display` section of `neo-pi.json`: `fallbackTitle` draws a tool's name and glyph as
 `toolLabel` formats it, for tools pi has no `renderCall` for, and `thinkingLabel` puts
 `Thinking:` in front of rendered reasoning blocks. A tool with no `renderCall` draws as its raw
-name (`vcc_recall`); with `fallbackTitle` it draws `VCC Recall`. Both change the display only,
+name (`my_tool`); with `fallbackTitle` it draws `My Tool`. Both change the display only,
 not the tool's name, the session entries or the model's context,
 (`src/display/settings.ts` reads the switches, `src/display/index.ts` installs the pair),
 and each switch is read as the text is drawn, so `/neo-pi reload` flips one without a reload
@@ -547,6 +548,7 @@ of pi.
 
 ## Tests
 
-`tests/actions.mjs` covers the menu, the commands and the toggles, `tests/cell-caret.mjs`
-the protocol columns, and `tests/live.mjs` the animated slots. The code block and the bash
+`tests/actions.mjs` covers the menu, the commands and the toggles, `tests/focus.mjs` the
+highlight under the pointer and the fold items, `tests/cell-caret.mjs` the protocol columns, and
+`tests/live.mjs` the animated slots. The code block and the bash
 cell are tested with their own extensions.

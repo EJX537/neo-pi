@@ -31,7 +31,7 @@ flowchart LR
 | `src/host/host.ts` | `Host`: the key handler, the focus sync and the routing |
 | `src/host/focus.ts`, `keys.ts` | The focus path, the tint, the highlight on the cell under the pointer, and the anchors; `keyOf`, `isPaste`, `editsText` |
 | `src/host/user-config.ts`, `code-config.ts` | `neo-pi.json` and `neo-pi.ts` into their layers |
-| `src/defaults/`, `src/api/index.ts` | pi's native set, registered through the public api the package name `neo-pi` exports |
+| `src/defaults/`, `src/api/index.ts` | pi's native set, registered through the same api functions `neo` forwards to |
 
 The registry, the surfaces and the focus providers live on `globalThis`, so load
 order and `/reload` do not matter. Re-register on every load. The same id or
@@ -245,6 +245,8 @@ extension does. `registerPickers` in `src/defaults/pickers.ts` adds pi's pickers
 | `tree` | — | `picker`, `normal` | `picker` | pi's `TreeSelectorComponent` |
 | `resume` | — | `picker`, `normal` | `picker` | pi's `SessionSelectorComponent` |
 | `msg` | — | `normal` | `normal` | its window view; the `msg` window is not focusable, so only `setCurrentWin` reaches it |
+| `status`, `footer` | — | `normal` | `normal` | their window views; the dock's rows above and below the prompt |
+| `hint` | — | `normal` | `normal` | none; the which-key hint's float, which is not focusable |
 | `messages.pager` | — | `normal` | `normal` | its window view; `unbound` consumes keys so none reaches the prompt |
 
 The modes are `normal` (NORMAL, accent), `insert` (INSERT, success), `visual`
@@ -275,6 +277,9 @@ and its owner binds `focus.input` in its own context to hand the prompt over.
 | `<leader> c` | pi's interrupt |
 | `<leader> t`, `f`, `R`, `n` | pi's tree, fork, resume and new session |
 | `<leader> r` | `neo-pi.reloadAll`: reload the config, then pi |
+| `<leader> m`, `M` | pi's model picker, and `/scoped-models` |
+| `<leader> e` | pi's external editor |
+| `<leader> y` | pi's copy of the last message |
 | `<leader> q` | Quit pi |
 
 In the session's normal mode, `g <` (g then <) runs `notices.pager` and opens the message
@@ -288,6 +293,7 @@ history pager; `/neo-pi messages` opens the same pager. In the `messages.pager` 
 | `v` | `session.message` | `visual` | characters, from the caret |
 | `v` | `input` | `visual` | characters of the prompt |
 | `V` | `session` | `visualCells` | a range of cells |
+| `V` | `session.message` | `visualCells` | leaves the message, then a range of cells |
 | `v` | `session` | `visual` | enters the message, then as above |
 
 `y` copies, `d`, `x` and `c` edit the prompt, and escape leaves. A copy flashes what it
@@ -325,8 +331,8 @@ modes. `neo-pi.schema.json` describes and validates it.
 | `windows`, `display`, `messages` | `separators` for the window tree; `fallbackTitle` and `thinkingLabel`, display only; `messages` sets the notice view, show rule, timeouts and history size |
 
 `loadUserConfig()` in `src/host/user-config.ts` reads the file, strips a byte-order
-mark, and installs the layer at priority 100. It takes `windows` and `display` out
-before the keymap sees the rest, because those sections belong to the window tree,
+mark, and installs the layer at priority 100. It takes `windows`, `display` and
+`messages` out before the keymap sees the rest, because those sections belong to the window tree,
 `src/display/settings.ts` and `src/notices`. A broken file becomes one error diagnostic
 and an empty layer.
 
@@ -366,6 +372,8 @@ the file with a fresh instance of pi's own jiti, so edits apply without a reload
 | Argument | Does |
 | --- | --- |
 | none | Opens `describe(registry())` in a read-only editor |
+| `log` | Opens the failures neo-pi recorded in a read-only editor |
+| `messages` | Opens the message history pager; warns outside fullscreen |
 | `reload` | Re-reads `neo-pi.json` and `neo-pi.ts`; warns when no host runs |
 | `force-reload` | Drops every reload hold, names them, then reloads pi |
 
@@ -380,12 +388,12 @@ message, and `/neo-pi` lists it under `Problems`.
 
 | Situation | Message |
 | --- | --- |
-| A binding replaces another source's, without `override` | `session:normal "j": ext (b) replaces native (a)` |
-| A `null` removes another source's binding | `session:normal "j": ext removes native (a)` |
+| A binding replaces another source's with a different command, without `override` | `session:normal "j": ext (b) replaces native (a)` |
+| A `null` removes another source's binding, without `override` | `session:normal "j": ext removes native (a)` |
 | A mask takes a binding away at a broader scope | `session:normal "x": ext hides native (a) at *:normal` |
 | A longer sequence can never run | `panel:normal "space c x" never runs: *:normal "space c" runs first` |
 
-`override` silences the first case only; the third is always reported.
+`override` silences the first two cases; the others are always reported.
 
 ## Worked example: a pane view over pi's picker
 

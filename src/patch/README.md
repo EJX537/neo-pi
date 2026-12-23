@@ -4,14 +4,16 @@ Shared monkey patching of pi internals. Extensions do not assign to pi prototype
 themselves; they add a layer to a target declared in `targets.ts`.
 
 ```ts
-import { assistantUpdateContent, patch } from "neo-pi/patch";
+import { ToolExecutionComponent } from "@earendil-works/pi-coding-agent";
+import { neo } from "neo-pi";
 
-const dispose = patch(assistantUpdateContent, {
+const dispose = neo.patch.patch(neo.patch.componentRender(ToolExecutionComponent.prototype), {
 	owner: "my-extension",       // one layer per owner; re-patching replaces it (reload-safe)
 	order: 0,                    // higher runs outside lower
-	around(next, message, isStreaming) {
-		next(message, isStreaming);
-		// ...read or rewrite `this`
+	around(next, width) {
+		const lines = next(width);
+		// ...read `this`, or rewrite `lines`
+		return lines;
 	},
 	onError(error) { /* optional; default: record it in the log */ },
 });
@@ -21,7 +23,9 @@ const dispose = patch(assistantUpdateContent, {
 ## Rules
 
 - **Patching something new:** check `targets.ts` first. If the method is missing, add a
-  target there. Do not patch inline in an extension.
+  target there. `neo.patch` holds only some of the targets. An extension that needs another passes
+  a target of its own, `{ id, host, key }`, as `session-tree` does. The `id` must be the one
+  `targets.ts` uses for that method, `Class.method`, so both share one wrapper.
 - **Duck typing, no version gates.** A target that resolves to a function is patched.
   The layer validates the private fields it reads and throws when they look wrong.
 - **A throwing layer is dropped** for the rest of the process, and the call falls
@@ -40,7 +44,7 @@ const dispose = patch(assistantUpdateContent, {
 ## After a pi upgrade
 
 ```sh
-npm run sync           # tsconfig paths
+npm install            # after package.json pins the new pi packages
 npm run check:patches  # every target still resolves
 npm test               # layers' own checks on private fields
 ```
@@ -66,6 +70,8 @@ the parent's method as it is at call time. A later patch on the parent still run
 
 ## Layer order on shared targets
 
+Equal orders run the later registration outside. `=` joins owners of the same order.
+
 | Target | Outermost → innermost |
 |---|---|
 | `UserMessageComponent.render` | `neo-pi.user-cell` (0) |
@@ -73,45 +79,67 @@ the parent's method as it is at call time. A later patch on the parent still run
 | `AssistantMessageComponent.updateContent` | `neo-pi.blocks` (0); extensions register splitters through `registerBlockSplitter` instead |
 | `TuiAltScreen.getSelectionColumns` | `neo-pi.copy` (10), `neo-pi.copy.table` (0) |
 | `TuiAltScreen.getActiveSelectionText` | `neo-pi.copy.table` (0), `neo-pi.copy` (-10) |
-| `TuiAltScreen.doRender` | `neo-pi.resize` (20), `neo-pi.copy` (-10), `neo-pi.focus` (-20) |
+| `TuiAltScreen.doRender` | `neo-pi.resize` (20), `session-tree.history` (10), `neo-pi.copy` (-10), `neo-pi.focus` (-20) |
+| `TuiAltScreen.applySearchHighlights` | `neo-pi.windows` = `neo-pi.focus` (0) |
+| `TuiAltScreen.dispatchMouseToLayout` | `neo-pi.windows` = `neo-pi.actions` (0) |
+| `TuiBase.dispatchMouseToOverlay` | `tui.pointer` = `neo-pi.focus` (0) |
+| `TuiBase.compositeLineAt` | `neo-pi.windows` (1), `tui.glass` (0) |
 | `TuiAltScreen.applySelection` | `neo-pi.caret-cursor` (10), `neo-pi.copy` (-10) |
 | `TuiAltScreen.applySelectionHighlight` | `neo-pi.copy.table` (0) |
-| `ScrollView.updateLayout` | `neo-pi.focus` (0) |
+| `ScrollView.updateLayout` | `neo-pi.focus` = `session-tree.history` (0) |
 | `Container.renderChildLines` | `neo-pi.attach` (0), `neo-pi.resize` (-10) |
 | `TuiBase.handleTerminalInput` | `neo-pi.resize` (0) |
-| `InteractiveMode.addMessageToChat` | `neo-pi.messages` (0) |
+| `InteractiveMode.addMessageToChat` | `neo-pi.messages` = `session-tree.timeline` = `neo-pi-inline-editor.submitted` (0) |
+| `InteractiveMode.renderSessionEntries` | `session-tree.history` = `session-tree.timeline` (0) |
+| `InteractiveMode.switchTuiMode` | `neo-pi.windows` = `session-tree.history` = `neo-pi-inline-editor.mode` (0) |
+| `InteractiveMode.init` | `neo-pi.interactive` = `neo-pi-statusline.early-mount` = `neo-pi-inline-editor.early-mount` (0) |
 
 Splitters run highest `priority` first: neo-pi's code fences and tables (10), then mermaid's
 diagrams (0).
 
-On the selection targets, `selection-source` limits columns to a component's content before
-`table-selection` cuts them to a cell, because the cut moves the selection it passes on. For
-the copy, `table-selection` answers first for a selection that starts in a cell; otherwise
-`selection-source` copies source text.
+On the selection targets, `neo-pi.copy` limits columns to a component's content before
+`neo-pi.copy.table` cuts them to a cell, because the cut moves the selection it passes on. For
+the copy, `neo-pi.copy.table` answers first for a selection that starts in a cell; otherwise
+`neo-pi.copy` copies source text.
 
 ## Users
 
-The layers on pi internals, by owner: `neo-pi/blocks` (the layer on `updateContent`),
-`neo-pi/actions` (the right-click menu on each cell's
-`handleMouse`, and the press claim around `dispatchMouseToLayout`), `neo-pi/user` (`neo-pi.user-cell`: the one layer that
-calls the `registerUserCellRenderer` hook), `neo-pi/copy`
-(table-selection, selection-source, and selection-paint: `TuiAltScreen.applySelection`, where a
-selection reads the layout it is drawn on rather than `currentLayout`, which is the frame before), `neo-pi/defaults` (owner `neo-pi.caret-cursor`: the terminal's cursor at a message's caret, on the same target), `mermaid` (patch, debug), `neo-pi/ui` (pointer, glass,
-float, live), `neo-pi/display` (`neo-pi.display.fallback-title`: the readable title on a tool pi draws
-from its raw name; the thinking label is pi's own Markdown transformer, not a patch), `tool-display`
-(user-message box, tool-rail), `pi-identity`,
-`session-tree` (`showTreeSelector`) and `session-resume` (`showSessionSelector`), which replace pi's
-pickers and call `next` to fall back to them, `neo-pi/reload` (owner `neo-pi.reload-hold`: the
-refusal on `InteractiveMode.handleReloadCommand` and `AgentSession.reload` while a reload hold is
-active), `neo-pi-statusline.early-mount` and `neo-pi-inline-editor.early-mount`, `neo-pi/wheel` (owner `neo-pi.wheel`), `neo-pi/focus` (owner `neo-pi.focus`: the tint on
-`TuiAltScreen.applySearchHighlights`, the pointer's place on `TuiBase.dispatchMouseToOverlay`, and the scroll settle on `TuiAltScreen.doRender` and
-`ScrollView.updateLayout`), `neo-pi/attach` (owner `neo-pi.attach`: `Container.renderChildLines`),
-`neo-pi/resize` (owner `neo-pi.resize`: `TuiAltScreen.doRender`, `Container.renderChildLines` and
-`TuiBase.handleTerminalInput`), `neo-pi/messages` (owner `neo-pi.messages`: `InteractiveMode.addMessageToChat`), and
-`neo-pi/windows` (owner `neo-pi.windows`: `TuiAltScreen.setLayoutRoot`, plus the painted frame on
-`TuiAltScreen.applySearchHighlights`, where it reads each window's place and size), and
-`neo-pi/interactive.ts` (owner `neo-pi.interactive`: `InteractiveMode.init`, which keeps the
-instance a preview reads its tool renderers from).
+The layers in neo-pi, by owner. The files are under `src/`.
 
-Not neo-pi/patch's business: `pi-workflows/entry.ts` mutes `process.emitWarning` for one call, and `nohang`
+| Owner | File | What it layers on |
+|---|---|---|
+| `neo-pi.blocks` | `blocks/layer.ts` | `AssistantMessageComponent.updateContent` |
+| `neo-pi.actions` | `actions/hover.ts` | each cell's `handleMouse`, for the right-click menu, and `dispatchMouseToLayout`, for the press claim |
+| `neo-pi.user-cell` | `user/layer.ts` | `UserMessageComponent.render`: the one layer that calls the `registerUserCellRenderer` hook |
+| `neo-pi.copy` | `copy/selection.ts` | the selection's columns and text; `applySelection`, where a selection reads the layout it is drawn on; `doRender`, which keeps a selection on its text through a resize |
+| `neo-pi.copy.table` | `copy/table.ts` | the private selection methods in `selectionTargets`, `applySelectionHighlight` and `hasOverlay` |
+| `neo-pi.caret-cursor` | `defaults/caret-cursor.ts` | `applySelection`: the terminal's cursor at a message's caret |
+| `neo-pi.focus` | `host/focus.ts` | `applySearchHighlights` (the tint), `dispatchMouseToOverlay` (the pointer's place), `doRender` and `ScrollView.updateLayout` (the scroll settle) |
+| `neo-pi.attach` | `host/attach.ts` | `Container.renderChildLines` |
+| `neo-pi.renderer` | `host/renderer.ts` | `TuiBase.start` |
+| `neo-pi.resize` | `resize/index.ts` | `doRender`, `Container.renderChildLines` and `handleTerminalInput` |
+| `neo-pi.windows` | `windows/mount.ts` | the six targets in `docs/windows.md`, "Leaving fullscreen", and the `render` of the dock's part above the prompt |
+| `neo-pi.live` | `live/layer.ts` | `applyLineResets` and `prepareTextLine` |
+| `neo-pi.notices` | `notices/source.ts` | `showError`, `showWarning` and `showStatus` |
+| `neo-pi.wheel` | `wheel/index.ts` | `parseSgrMouseEvent` and `WheelScrollAccelerator.next` |
+| `neo-pi.display.fallback-title` | `display/fallback-title.ts` | `ToolExecutionComponent.createCallFallback`; the thinking label is pi's own Markdown transformer, not a patch |
+| `neo-pi.interactive` | `patch/interactive.ts` | `InteractiveMode.init`, which keeps the instance a preview reads its tool renderers from |
+| `neo-pi.messages` | `patch/messages.ts` | `InteractiveMode.addMessageToChat` |
+| `neo-pi.reload-hold` | `patch/reload.ts` | `handleReloadCommand` and `AgentSession.reload`: the refusal while a reload hold is active |
+| `tui.pointer`, `tui.glass` | `ui/pointer.ts`, `ui/glass.ts` | `dispatchMouseToOverlay`, and `compositeLineAt` |
+
+The layers in other extensions:
+
+| Owner | What it layers on |
+|---|---|
+| `tool-display.tool-rail`, `tool-display.skill` | a tool cell's `render`; a skill cell's `render` and `handleMouse` |
+| `session-tree`, `session-resume` | `showTreeSelector` and `showSessionSelector`: they replace pi's pickers and call `next` to fall back to them |
+| `session-tree.history` | `renderSessionEntries`, `renderKeptEntriesBelowNotice`, `switchTuiMode`, `doRender`, and `ScrollView`'s `updateLayout`, `scrollBy` and `scrollToStart` |
+| `session-tree.timeline` | `addMessageToChat`, `renderSessionEntries` and `InteractiveMode.stop` |
+| `neo-pi-inline-editor.submitted`, `.mode`, `.early-mount` | `addMessageToChat`, `updatePendingMessagesDisplay` and `getUserInput`; `switchTuiMode`; `InteractiveMode.init` |
+| `neo-pi-statusline.early-mount` | `InteractiveMode.init` |
+| `mermaid.debug` | the terminal's `write`, while its debug log is on |
+| `pi-identity` | `_preparePromptAndToolLoadout` and `systemPrompt` on `AgentSession` |
+
+Not neo-pi/patch's business: `pi-workflows/src/entry.ts` mutes `process.emitWarning` for one call, and `nohang`
 keeps its own state on `globalThis`.

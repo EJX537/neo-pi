@@ -102,7 +102,7 @@
 			"examples": [{ "leader": "space" }]
 		},
 		"modes": {
-			"description": "Per context, switch modes it supports on or off. A context cannot gain a mode it does not support. Native: session supports normal, visual (text in one cell, v) and visualCells (a range of cells, V), all on; input supports insert (on), normal (off) and visual (on, reached from normal); tree and resume are pi's own tree and session pickers, and support picker only.",
+			"description": "Per context, switch modes it supports on or off. A context cannot gain a mode it does not support. Native: session supports normal, visual (text in one cell, v) and visualCells (a range of cells, V), all on; input supports insert (on), normal (off) and visual (on, reached from normal); tree and resume are pi's own tree and session pickers, and support picker and normal, both on, starting in picker.",
 			"type": "object",
 			"additionalProperties": {
 				"type": "object",

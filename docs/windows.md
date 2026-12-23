@@ -18,31 +18,33 @@ buffers](#the-built-in-buffers) and [Float windows](#float-windows).
 | File | What it holds |
 | --- | --- |
 | `src/windows/index.ts` | the module's exports |
-| `src/windows/types.ts` | `Buf`, `BufMouseEvent`, `Win`, `Layout`, `LayoutSpec`, `Events`, `OpenConfig` (`SplitConfig` or `FloatOpenConfig`), `FloatConfig`, `FloatPlacement`, `MoveConfig`, `Size`, `Sizing`, `SESSION_CONTEXT`, `PROMPT_CONTEXT` |
+| `src/windows/types.ts` | `Buf`, `BufMouseEvent`, `Win`, `Layout`, `LayoutSpec`, `Events`, `OpenConfig` (`SplitConfig` or `FloatOpenConfig`), `FloatConfig`, `FloatPlacement`, `MoveConfig`, `Size`, `Sizing`, `SESSION_CONTEXT`, `STATUS_CONTEXT`, `PROMPT_CONTEXT`, `FOOTER_CONTEXT` |
 | `src/windows/buffers.ts` | `createBuf`, `listBufs`, `bufRedraw`, `sessionBuf`, `bufDelete`; `statusBuf`, `promptBuf`, `footerBuf` |
 | `src/windows/windows.ts` | `openWin`, `winClose`, `winSetBuf`, `setCurrentWin`, `winScroll`, `winMove`, `defaultTree`, the movement helpers, `setWindowSeparators`, `winSetConfig` |
 | `src/windows/floats.ts` | the float window: `FloatView` (the overlay component), `openFloat`, the attach and detach of its overlay, `floatRect`, `focusFloat` |
 | `src/windows/layout.ts` | `openLayout`: the spec, its sizes, and the handle that closes it |
-| `src/windows/mount.ts` | the five pi patches (`setLayoutRoot`, `refreshSearch`, `applySearchHighlights`, `switchTuiMode`, `dispatchMouseToLayout`), `takeScreen` and `releaseScreen`, `adopt` and `leave`, `holdPrompt`, and the dock decision |
+| `src/windows/mount.ts` | the six pi patches (see [Leaving fullscreen](#leaving-fullscreen)), `takeScreen` and `releaseScreen`, `adopt` and `leave`, `holdPrompt`, and the dock decision |
 | `src/windows/pane.ts` | one window's view of a line buffer: the height, the width guard, the mouse hook |
 | `src/windows/tree.ts`, `src/windows/separator.ts` | the `HStack`/`VStack` tree, the sizing helpers (`shared`, `fixed`, `growing`, and `auto`), and the cells drawn between windows |
+| `src/windows/keys.ts` | `windowBindings` and `windowCommands`: the `ctrl+w` keys |
+| `src/windows/events.ts`, `src/windows/size.ts` | `on` and `emit`; reading a size in cells or as a percentage |
 | `src/windows/state.ts` | the state, on `globalThis` under `Symbol.for("pi.neo-pi.windows.v3")`; the tiled tree and the ordered list of floats |
 | `src/windows/surfaces.ts` | the surface that keeps a window's context current in pi's focus |
 | `src/notices/` | the notices surface: pi transcript layers (`source.ts`), visible notices and history (`state.ts`), config (`config.ts`), the float (`float.ts`), the `msg` window (`window.ts`) and the pager (`pager.ts`) |
 | `src/preview/index.ts` | `drawPreview`, `livePiRender`, `toolRow` |
-| `src/preview/entry.ts`, `cells.ts`, `cache.ts`, `still.ts` | one entry's rows, pi's tool renderers, the cache, the live-slot hold |
+| `src/preview/entry.ts`, `cells.ts`, `compact.ts`, `cache.ts`, `still.ts` | one entry's rows, pi's tool renderers, a call as one row, the cache, the live-slot hold |
 
 ## The package surface
 
-`src/api/index.ts` re-exports part of `src/windows/index.ts`. Import the rest from
-`src/windows/*.ts` by path, as `tests/windows.mjs` does.
+`neo.windows` (`src/api/neo.ts`) holds part of `src/windows/`. Code inside neo-pi imports the rest
+from `src/windows/*.ts` by path, as `tests/windows.mjs` does.
 
 | From `neo-pi` | Internal to `src/windows/`, not on the package surface |
 | --- | --- |
 | `createBuf`, `listBufs`, `bufRedraw`, `bufDelete`, `sessionBuf`; `statusBuf`, `promptBuf`, `footerBuf` | — |
-| `openWin`, `winClose`, `winSetBuf`, `setCurrentWin`, `getCurrentWin`, `listWins`, `rectOf`, `winScroll`, `winMove`; `winSetConfig` | `setWindowSeparators`, `moveWin`, `cycleWin`, `closeOtherWins`, `equalize`, `rotateWin`, `exchangeWin`, `resizeCurrent` |
-| `openLayout`, `on`, `getModes` (to run a command from a click) | `installWindows`, `adoptMounted`, `windowBindings`, `windowCommands` |
-| types `Buf`, `LineBuf`, `ComponentBuf`, `BufMouseEvent`, `Win`, `Rect`, `Layout`, `LayoutLeaf`, `LayoutSplit`, `LayoutSpec`, `LayoutOptions`, `OpenConfig`, `SplitConfig`, `FloatOpenConfig`, `FloatConfig`, `FloatPlacement`, `MoveConfig`, `Size` | types `Events`, `EventName`, `Dir`, `Side` |
+| `openWin`, `winClose`, `winSetBuf`, `setCurrentWin`, `getCurrentWin`, `listWins`, `rectOf`, `winScroll`, `winMove`; `winSetConfig`, `holdPrompt` | `setWindowSeparators`, `moveWin`, `cycleWin`, `closeOtherWins`, `equalize`, `rotateWin`, `exchangeWin`, `resizeCurrent` |
+| `openLayout`, `on`; `neo.keys.getModes` (to run a command from a click) | `installWindows`, `adoptMounted`, `windowBindings`, `windowCommands` |
+| types `Buf`, `LineBuf`, `ComponentBuf`, `BufMouseEvent`, `Win`, `Rect`, `Layout`, `LayoutLeaf`, `LayoutSplit`, `LayoutSpec`, `LayoutOptions`, `OpenConfig`, `SplitConfig`, `FloatOpenConfig`, `FloatConfig`, `FloatPlacement`, `MoveConfig`, `Size`, `WinConfig` | types `Events`, `EventName`, `Dir`, `Side` |
 
 `setWindowSeparators(false)` is not reachable from `neo-pi`. Leave the separators to
 `neo-pi.json` (`"windows": { "separators": false }`, read by `src/host/user-config.ts`) or to
@@ -369,7 +371,8 @@ buffer's context back on pi's focus.
 - A covering layout puts that buffer back, and gives the screen back, when its last window
   closes by another path, such as `ctrl+w c`, `ctrl+w o` or `bufDelete`.
 - `openLayout` refuses a spec with an unknown buffer, an unregistered context, a bad size, a
-  node without children, or the session buffer in two panes.
+  node without children, a component buffer in two panes, or one that another window shows. The
+  session buffer is a component buffer.
 - After opening, the windows are ordinary windows: `ctrl+w` moves and resizes them,
   `winMove` re-places one, and `winClose` closes one.
 
@@ -457,7 +460,8 @@ A missing or broken `neo-pi.json`, or a file without a `messages` section, reset
 to their defaults.
 
 The float is a non-focusable float window anchored bottom right, so it never takes
-keyboard focus. Its window exists while there is a notice to show and the pager is not open; its
+keyboard focus. Its window exists while there is a notice to show, the `show` setting allows it and
+the pager is not open; its
 `layout` reads the live terminal size every frame, so a resize resizes the float, and it hides the
 float while it would draw no rows, including on a terminal too narrow for one. A float is a window
 of the fullscreen mount, so the notices float draws in fullscreen only: in regular mode it draws
@@ -557,8 +561,8 @@ frame after it, when that context is registered. A key pressed first decides ins
 
 ## Leaving fullscreen
 
-Windows live in pi's fullscreen layout only. Two pi internals are patched, both listed in
-`src/patch/targets.ts` and both declared by `src/windows/mount.ts` under the owner
+Windows live in pi's fullscreen layout only. Six pi internals are patched, all listed in
+`src/patch/targets.ts` and layered on by `src/windows/mount.ts` under the owner
 `neo-pi.windows`:
 
 | Target | What the layer does |
@@ -566,6 +570,9 @@ Windows live in pi's fullscreen layout only. Two pi internals are patched, both 
 | `tuiSetLayoutRoot` (`TuiAltScreen.setLayoutRoot`) | takes pi's root, hands pi the tree's own component in its place, and sees `undefined` when pi leaves fullscreen |
 | `tuiRefreshSearch` (`TuiAltScreen.refreshSearch`) | lays the frame out once more when a pane or a separator got another height, so it draws at that height in this frame |
 | `tuiSearchHighlights` (`TuiAltScreen.applySearchHighlights`) | records where each component landed on the painted frame, before the search runs |
+| `overlayComposite` (`TuiBase.compositeLineAt`) | draws an overlay to the right of an image on the row that holds the image's sequence |
+| `interactiveSwitchTuiMode` (`InteractiveMode.switchTuiMode`) | takes the float overlays off before pi switches the TUI mode, and puts them back after |
+| `layoutMouseDispatch` (`TuiAltScreen.dispatchMouseToLayout`) | makes a component buffer's window current on a press its component takes, and keeps events from it while a dialog of pi's has the focus |
 
 The painted frame is where every window's place, every separator's cells and `ctrl+w`
 movement come from. `npm run check:patches` lists targets that no longer resolve after a pi
@@ -574,7 +581,8 @@ upgrade (`src/patch/README.md`).
 Leaving fullscreen sets the root to `undefined`. `leave()` then drops the mount, drops every
 screen token, and calls `dropTree()`:
 
-- every window but the session window closes;
+- every window in the tree but the session window closes; a float stays open, with its overlay
+  detached until the next mount;
 - the session window goes back to the session buffer, with no view until the next mount
   reattaches pi's new transcript scroll view;
 - every buffer stays open, and the tree is the session window alone;
@@ -596,7 +604,7 @@ them, and `neo-pi.json` rebinds them like any other key (`src/windows/keys.ts`).
 | `h`, `j`, `k`, `l` | `win.left`, `win.down`, `win.up`, `win.right` | move to the window on that side, by its place on the painted frame, skipping a window that is not focusable |
 | `w` | `win.cycle` | the next window in layout order, wrapping, skipping a window that is not focusable |
 | `c` | `win.close` | close this window; at the last window outside the dock, a warning |
-| `o` | `win.only` | close every other window except the dock windows |
+| `o` | `win.only` | close every other window except the dock windows, the `msg` window and the floats |
 | `=` | `win.equal` | give every split's children an equal share; edge children keep their size |
 | `<`, `>` | `win.shrinkWidth`, `win.growWidth` | one column narrower or wider |
 | `-`, `+` | `win.shrinkHeight`, `win.growHeight` | one row shorter or taller |
@@ -628,6 +636,7 @@ Splits draw neovim's separators between their windows, on by default:
 - No separator sits on a boundary where either neighbour is an edge (`isEdge`: auto sizing, or
   a dock window in a `col` split). So the default tree draws no separator between the log and
   the dock windows. `syncStack` and `separatorCells` call `separated`, which applies this rule.
+- No separator sits beside a window opened with `separator: false`.
 - Two siblings that are not edges in the root split still get a separator. So
   `openWin(buf, true, { split: "below" })` on the session window draws one between the log and
   the new window.
