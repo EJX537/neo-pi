@@ -70,7 +70,7 @@ export class Host implements ModesApi {
 				selected: this.focusState.selection(context, mode, this.host()),
 				region: this.surfaceFor(context)?.region?.(this.host()),
 			};
-		}, (message) => this.report("keys", [{ level: "warning", message }]));
+		}, () => this.focusables(undefined, home), (message) => this.report("keys", [{ level: "warning", message }]));
 		setAttachHost(this.attachOwner, { tui });
 	}
 

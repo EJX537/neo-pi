@@ -1,6 +1,6 @@
 /**
  * Rows a reader opens one item at a time with a click. A closed item is one row; an open item
- * keeps its head and draws its body under it.
+ * keeps its head and draws its body under it, and a click on either closes it.
  *
  *   ▸ f3    :8   return x + 3 → return x * 3   ±1
  *   ▾ f20   :59  2 changed rows                 +2 −1
@@ -51,6 +51,14 @@ export interface FoldItem {
 interface FoldTarget {
 	/** Toggle the item on `row`, counted in this component's own rows. True when an item was there. */
 	toggleAt(row: number): boolean;
+	/** The rows of the item drawn on `row`, its head and its open body. Without it, no item lights under the pointer. */
+	itemAt?(row: number): FoldRows | undefined;
+}
+
+/** The rows one item takes, counted in the component's own rows. */
+export interface FoldRows {
+	top: number;
+	height: number;
 }
 
 /** Whether `component` toggles its foldable items itself. */
@@ -109,9 +117,27 @@ export class FoldList implements Component, FoldTarget {
 		return this.toggleAt(event.y) ? { handled: true } : undefined;
 	}
 
-	/** Flip the item whose head is on `row`. False on a row with no head: a body row, or none drawn yet. */
+	/** The rows of the item last drawn on `row`: its head, and its body while it is open. */
+	itemAt(row: number): FoldRows | undefined {
+		const item = this.indexAt(row);
+		if (item === undefined) return undefined;
+		// Heads are recorded in row order, so the item ends where the next head starts.
+		let top = 0;
+		for (const [head, index] of this.headRows) {
+			if (index === item) top = head;
+			else if (index > item) return { top, height: head - top };
+		}
+		return { top, height: (this.cachedLines?.length ?? top) - top };
+	}
+
+	/** The index of the item last drawn on `row`, by its head or by a row of its body. */
+	private indexAt(row: number): number | undefined {
+		return this.headRows.get(row) ?? this.bodyRows.get(row)?.item;
+	}
+
+	/** Flip the item drawn on `row`, so a row of an open body closes it. False on a row that holds no item. */
 	toggleAt(row: number): boolean {
-		const index = this.headRows.get(row);
+		const index = this.indexAt(row);
 		const key = index === undefined ? undefined : this.items[index]?.key;
 		if (key === undefined) return false;
 		if (!this.open.delete(key)) this.open.add(key);

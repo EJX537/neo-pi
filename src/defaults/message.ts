@@ -16,7 +16,7 @@ import { type Component, stripTerminalSequences, type TuiAltScreen, visibleWidth
 import type { Command, PiHost } from "../api/index.ts";
 import { contentColumnsAt, contentIsCurrent, contentPlaceAt, logicalSpan, type Place, textPlaceAt } from "../copy/index.ts";
 import { graphemes, type Grapheme } from "../copy/protocol/rows.ts";
-import { ensureCursor, messageOf, SESSION, transcript } from "./cells.ts";
+import { ensureCursor, messageOf, placeCursor, SESSION, transcript } from "./cells.ts";
 import { NORMAL, VISUAL } from "./ids.ts";
 import { sharedState } from "../core/global.ts";
 
@@ -173,6 +173,13 @@ export function caretOf(): { message: Component; row: number } | undefined {
 	return shared.message && shared.caret ? { message: shared.message, row: shared.caret.row } : undefined;
 }
 
+/** Move the caret `rows` up in its message; the next frame puts it on that row's content. */
+export function raiseCaret(rows: number): void {
+	if (!shared.caret) return;
+	shared.caret = { ...shared.caret, row: shared.caret.row - rows };
+	shared.caretMark = undefined;
+}
+
 /** Which end of pi's selection the caret is, and whether that selection is a visual range. */
 export function caretEnd(): { end: "start" | "end"; range: boolean } | undefined {
 	const { caret, anchor } = shared;
@@ -226,7 +233,7 @@ export function leaveMessage(h: PiHost): void {
 		const span = h.modes.contentSpan(c);
 		return span !== undefined && row >= span.top && row < span.top + span.height;
 	});
-	if (cell) h.modes.setPath([cell], SESSION);
+	if (cell) placeCursor(h, cell);
 }
 
 /** Forget the caret and clear pi's selection; the caret is remembered for the next visit. */

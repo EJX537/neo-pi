@@ -107,6 +107,7 @@ const press = (data) => {
 
 const { focusTints } = await jiti.import(new URL("../src/host/focus.ts", import.meta.url).pathname);
 const tints = focusTints(theme, undefined);
+const { backgroundAfter } = await jiti.import(new URL("../src/host/tint.ts", import.meta.url).pathname);
 const { selectedText } = await jiti.import(new URL("../src/defaults/prompt-visual.ts", import.meta.url).pathname);
 const selectedOf = (e) => () => selectedText(e);
 // User messages sit on userMessageBg, so the focus shows as that background with its hue shifted.
@@ -297,6 +298,73 @@ test("setPath rejects elements that are not focusable at their level", () => {
 	assert.throws(() => modes.setPath([{}]), /not focusable/);
 });
 
+/** Move the pointer to a screen cell, as the terminal reports it with no button held. */
+const pointTo = (x, y) => tui.handleMouseEvent({ button: 35, x, y, release: false });
+const hovering = tints.hover.ansi(theme.colors.userMessageBg);
+
+test("the cell under the pointer is highlighted, in the prompt too, and the cursor stays", () => {
+	press("g");
+	press("g");
+	const cursor = modes.target();
+	pointTo(3, rowsOf(cells[1])[1]);
+	assert.deepEqual(tinted(hovering), rowsOf(cells[1]), "exactly the hovered cell's rows");
+	assert.deepEqual(tinted(), rowsOf(cursor), "the cursor's cell keeps the focus tint");
+	assert.equal(modes.target(), cursor);
+
+	pointTo(3, rowsOf(cursor)[1]);
+	assert.deepEqual(tinted(hovering), [], "on the cursor's cell the focus tint stands alone");
+	assert.deepEqual(tinted(), rowsOf(cursor));
+
+	press("i");
+	assert.equal(modes.current().context, "input");
+	assert.deepEqual(tinted(hovering), rowsOf(cursor), "with the prompt current the pointer still highlights");
+	press("\x1b");
+	pointTo(3, ROWS - 1);
+	assert.deepEqual(tinted(hovering), [], "the pointer left the transcript");
+});
+
+test("the pointer's highlight follows a scroll, and stops under an overlay", () => {
+	press("g");
+	press("g");
+	const y = rowsOf(cells[1])[0];
+	pointTo(3, y);
+	assert.ok(tinted(hovering).includes(y));
+	const step = modes.contentSpan(cells[2]).top - modes.contentSpan(cells[1]).top;
+	tui.scrollBy(step);
+	frame();
+	assert.ok(tinted(hovering).includes(y));
+	assert.deepEqual(tinted(hovering), rowsOf(cells[2]).filter((row) => row < modes.viewport().height), "the next cell is under the pointer now");
+
+	const overlay = tui.showOverlay(new piTui.Text("overlay"), { row: y, col: 0, width: 10, nonCapturing: true });
+	frame();
+	pointTo(4, y);
+	assert.deepEqual(tinted(hovering), [], "the overlay is under the pointer, not the cell");
+	overlay.hide();
+	pointTo(3, ROWS - 1);
+	frame();
+});
+
+test("a pointer move draws a frame only when it reaches another cell, and reuses every row", () => {
+	press("g");
+	press("g");
+	pointTo(3, rowsOf(cells[1])[0]);
+	frame();
+	const request = tui.requestViewRender;
+	let frames = 0;
+	tui.requestViewRender = () => frames++;
+	try {
+		pointTo(8, rowsOf(cells[1])[1]);
+		assert.equal(frames, 0, "the same cell");
+		pointTo(8, rowsOf(cells[0])[1]);
+		assert.equal(frames, 1);
+		assert.equal(tui.contentChanged, false, "no component renders again");
+	} finally {
+		tui.requestViewRender = request;
+		pointTo(3, ROWS - 1);
+		frame();
+	}
+});
+
 test("region highlight is off by default and tints the transcript when on", () => {
 	const region = tints.region.ansi(undefined); // rows with no background of their own
 	assert.equal(modes.current().context, "session");
@@ -389,6 +457,48 @@ test("a cursor on the last cell follows new cells while the view follows the end
 		const before = modes.target();
 		add();
 		assert.equal(modes.target(), before, "a cursor above the last cell stays");
+	} finally {
+		for (const cell of added) chat.removeChild(cell);
+		tui.requestRender(true);
+		frame();
+	}
+});
+
+test("leaving a message keeps the cursor on its cell when a cell arrived below it meanwhile", () => {
+	const view = tui.getPrimaryScrollView();
+	const added = [];
+	const add = () => {
+		const cell = new agent.UserMessageComponent(`streamed ${added.length}`);
+		added.push(cell);
+		chat.addChild(cell);
+		tui.requestRender();
+		frame();
+		return cell;
+	};
+	try {
+		for (const [leave, back] of [["\x1b", "\x1b"], ["V", "\x1b"]]) {
+			press("G");
+			press("G");
+			const entered = modes.target();
+			press("l");
+			assert.equal(modes.current().context, "session.message");
+			add();
+			assert.equal(view.isFollowingEnd, true, "the view still follows the end");
+			press(leave);
+			assert.equal(modes.current().context, "session");
+			assert.equal(modes.target(), entered, "the cell the caret was in");
+			if (modes.current().mode !== "normal") press(back);
+			add();
+			assert.equal(modes.target(), entered, "and it stays there as more cells arrive");
+		}
+
+		// With nothing new below, the cursor is still on the last cell, and still follows.
+		press("G");
+		press("G");
+		press("l");
+		press("\x1b");
+		const cell = add();
+		assert.equal(modes.target(), cell, "back on the last cell, it follows new cells");
 	} finally {
 		for (const cell of added) chat.removeChild(cell);
 		tui.requestRender(true);
@@ -891,6 +1001,10 @@ class Outlined {
 	toggleAt(row) {
 		return this.fold.toggleAt(row - 2);
 	}
+	itemAt(row) {
+		const item = this.fold.itemAt(row - 2);
+		return item && { top: item.top + 2, height: item.height };
+	}
 	handleMouse(event) {
 		if (event.type !== "click" || event.button !== "left") return undefined;
 		return this.toggleAt(event.y) ? { handled: true } : undefined;
@@ -1030,6 +1144,113 @@ test("a key and a click on a fold head do the same thing", () => {
 		press("\r");
 		assert.deepEqual(rendered(), closed, "and closes it again");
 	});
+});
+
+test("a click or enter in an open body closes that item, and the cell stays as it is", () => {
+	withToolCell(() => {
+		const open = () => rendered().filter((line) => line.includes("body of")).length;
+		const click = (text) => {
+			const y = rowsOf(toolCell)[cellRow(text)];
+			for (const release of [false, true]) tui.handleMouseEvent({ button: 0, x: 6, y, release });
+			tui.scrollToBottom();
+			frame();
+		};
+		modes.setPath([toolCell]);
+		tui.scrollToBottom();
+		frame();
+		click("first entry");
+		assert.equal(open(), 1);
+		click("body of a");
+		assert.equal(open(), 0, "the click closed the item it was in");
+		assert.equal(toolCell.expanded, false, "and did not reach pi's toggle of the whole cell");
+
+		press("l");
+		caretTo(cellRow("first entry"));
+		press("\r");
+		caretTo(cellRow("body of a"));
+		press("\r");
+		assert.equal(open(), 0, "enter in the body closes it too");
+		assert.equal(toolCell.expanded, false);
+		assert.equal(caretAt().row, cellRow("first entry"), "the caret is on the closed item's head");
+	});
+});
+
+test("a fold's item lights under the pointer on top of its cell, with its body while it is open", () => {
+	withToolCell(() => {
+		const tones = () => {
+			const rows = rowsOf(toolCell).filter((row) => row < modes.viewport().height);
+			const screen = frame();
+			return new Map(rows.map((row) => [piTui.stripTerminalSequences(screen[row]).trim(), screen[row].match(/48;2;[\d;]+m/g)?.at(-1)]));
+		};
+		const point = (text) => pointTo(6, rowsOf(toolCell)[cellRow(text)]);
+		const only = (text) => {
+			const shown = tones();
+			const lit = [...shown].find(([row]) => row.includes(text))[1];
+			assert.deepEqual([...shown].filter(([, tone]) => tone === lit).map(([row]) => row.includes(text)), [true], `only "${text}" is lit`);
+		};
+		modes.setPath([cells[5]]);
+		press("G");
+		press("G");
+		for (const target of [cells[5], toolCell]) {
+			modes.setPath([target]);
+			tui.scrollToBottom();
+			frame();
+			point("first entry");
+			only("first entry");
+			point("second entry");
+			only("second entry");
+			point("bash echo hi");
+			const shown = [...tones()].filter(([row]) => /entry|echo/.test(row));
+			assert.equal(new Set(shown.map(([, tone]) => tone)).size, 1, "a row outside the items leaves the cell in one tint");
+		}
+		point("first entry");
+		assert.equal(openFolds.size, 0, "a hover opens nothing");
+
+		for (const [key, head, body] of [["a", "first entry", "body of a"], ["b", "second entry", "body of b"]]) {
+			openFolds.clear();
+			openFolds.add(key);
+			outlined.invalidate();
+			toolCell.invalidate();
+			tui.requestRender(true);
+			frame();
+			tui.scrollToBottom();
+			frame();
+			for (const text of [head, body]) {
+				point(text);
+				const shown = tones();
+				const tone = [...shown].find(([row]) => row.includes(text))[1];
+				const lit = [...shown].filter(([, each]) => each === tone).map(([row]) => row.replace(/^[▌▸▾ ]+/, ""));
+				assert.deepEqual(lit, [head, body], `the whole open item, pointed at on "${text}"`);
+			}
+		}
+		pointTo(3, ROWS - 1);
+	});
+});
+
+test("the table of a one-block reply lights on top of the reply; a prose reply has no part", () => {
+	press("G");
+	press("G");
+	const reply = (text) => new agent.AssistantMessageComponent({ role: "assistant", content: [{ type: "text", text }], stopReason: "endTurn" }, false, agent.getMarkdownTheme());
+	const levels = [tints.hover.ansi(undefined), tints.hover.ansi(backgroundAfter(tints.hover.ansi(undefined), undefined))];
+	for (const [text, mark, level] of [["| a | b |\n|---|---|\n| one | two |", "one", levels[1]], ["plain prose", "plain prose", levels[0]]]) {
+		const cell = reply(text);
+		chat.addChild(cell);
+		tui.requestRender(true);
+		frame();
+		try {
+			modes.setPath([cells[5]]);
+			tui.scrollToBottom();
+			const y = frame().findIndex((line) => piTui.stripTerminalSequences(line).includes(mark));
+			pointTo(3, y);
+			assert.ok(frame()[y].includes(level), mark);
+			if (level === levels[0]) assert.ok(!frame()[y].includes(levels[1]), "prose takes the cell's tint alone");
+		} finally {
+			pointTo(3, ROWS - 1);
+			chat.removeChild(cell);
+			tui.requestRender(true);
+			frame();
+		}
+	}
 });
 
 test("the highlight goes away with the host", () => {

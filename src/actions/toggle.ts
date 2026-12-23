@@ -2,7 +2,7 @@
  * Expanding and collapsing one cell: `enter` on the session's cursor cell, and `enter` inside a
  * message on the row the caret is on. A cell that folds items (a bash outline, a diff's places)
  * opens the item under the caret; it toggles the whole cell otherwise, and `shift+enter` always
- * toggles the whole cell.
+ * toggles the whole cell. An item closed from inside its body leaves the caret on its head.
  *
  * Each kind decides through `CellType.toggle` what toggling means for it, and pi's own kinds flip
  * the same `expanded` flag a left click flips. Nothing here moves a cursor: the key acts where the
@@ -11,11 +11,12 @@
 
 import type { Component } from "@earendil-works/pi-tui";
 import type { PiHost } from "../api/index.ts";
-import { toggleFoldAt } from "../cells/folds.ts";
+import { foldRoot, toggleFoldAt } from "../cells/folds.ts";
+import { cellPartAt } from "../cells/parts.ts";
 import { type CellKind, cellTypeOf } from "../cells/index.ts";
 import type { CustomMessageInternals, ToolExecutionInternals } from "../patch/targets.ts";
 import { SESSION } from "../defaults/cells.ts";
-import { caretOf } from "../defaults/message.ts";
+import { caretOf, raiseCaret } from "../defaults/message.ts";
 import { cursorToggle, innermost } from "./target.ts";
 
 /** The toggle a kind's cells offer, or none. */
@@ -23,16 +24,12 @@ export type Toggle = (cell: Component, row?: number) => boolean;
 
 /**
  * pi's tool cell: the foldable rows its renderer drew, else the cell's own expansion, which is what
- * a click on its result region flips. A renderer that draws its own frame sits one blank row under
- * pi's cell, as pi's own click dispatch has it.
+ * a click on its result region flips.
  */
 function toggleTool(cell: Component, row?: number): boolean {
 	const tool = cell as unknown as ToolExecutionInternals;
-	const nested = tool.selfRenderHeight > 0;
-	if (row !== undefined) {
-		const at = nested ? row - 1 : row;
-		if (at >= 0 && toggleFoldAt(nested ? tool.selfRenderContainer : cell, at)) return true;
-	}
+	const { root, top } = foldRoot(cell);
+	if (row !== undefined && row >= top && toggleFoldAt(root, row - top)) return true;
 	tool.setExpanded(!tool.expanded);
 	return false;
 }
@@ -86,7 +83,8 @@ export function toggleAtCursor(host: PiHost, whole: boolean): void {
 		host.pi.ui.notify(type ? `No toggle for this ${type.kind} cell` : "No toggle for this cell", "info");
 		return;
 	}
-	type.toggle(cell, place?.row);
+	const item = place && cellPartAt(cell, place.row);
+	if (type.toggle(cell, place?.row) && item) raiseCaret(place.row - item.top);
 	const path = host.modes.path(SESSION);
 	if (path.length > 0) host.modes.setPath(path, SESSION);
 	else host.tui.requestRender();

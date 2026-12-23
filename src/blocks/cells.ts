@@ -27,8 +27,7 @@ export function installBlockCells(): () => void {
 	registerCell(TableBlock.prototype, TABLE_CELL);
 	return registerBlockSplitter({
 		id: "neo-pi.blocks.cells",
-		// Before mermaid, whose prose children are rebuilt on every update: the blocks here are keyed
-		// on pi's own children, which keep their identity.
+		// Before mermaid: the blocks here are keyed on pi's own children, which keep their identity.
 		priority: 10,
 		split: ({ markdown }) => splitCells(markdown),
 	});

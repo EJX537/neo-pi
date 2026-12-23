@@ -29,7 +29,7 @@ flowchart LR
 | `src/core/config.ts`, `help.ts`, `describe.ts` | Layer validation, the menu tree, and the `/neo-pi` report |
 | `src/host/surfaces.ts` | `registerSurface`, `FocusProvider`, `ModesApi`, `PiHost`, `getModes`, `subscribe` |
 | `src/host/host.ts` | `Host`: the key handler, the focus sync and the routing |
-| `src/host/focus.ts`, `keys.ts` | The focus path, the tint and the anchors; `keyOf`, `isPaste`, `editsText` |
+| `src/host/focus.ts`, `keys.ts` | The focus path, the tint, the highlight on the cell under the pointer, and the anchors; `keyOf`, `isPaste`, `editsText` |
 | `src/host/user-config.ts`, `code-config.ts` | `neo-pi.json` and `neo-pi.ts` into their layers |
 | `src/defaults/`, `src/api/index.ts` | pi's native set, registered through the public api the package name `neo-pi` exports |
 

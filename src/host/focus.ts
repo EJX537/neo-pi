@@ -9,6 +9,10 @@
  * native or not, without touching how the component renders. That target is on the class, so the
  * tint follows the renderer pi builds when `/settings` changes the TUI mode.
  *
+ * The transcript cell under the mouse pointer gets a lighter tint than the focus, whatever context
+ * is current. The part of it there (a fold's item, a block drawn inside a reply) gets that
+ * tint once more, also on the cursor's cell. It is read from the pointer's place on every frame, so a scroll moves it too.
+ *
  * A copy flashes the region it took: the same painting, in a stronger tint, for a few hundred
  * milliseconds. The region is whole elements (`flash`) or a character range of the transcript
  * (`flashText`). One timer ends it and asks for the frame that puts it back.
@@ -17,13 +21,15 @@
 import type { Theme } from "@earendil-works/pi-coding-agent";
 import type { Component, TuiAltScreen } from "@earendil-works/pi-tui";
 import { patch } from "../patch/patch.ts";
-import { scrollViewUpdateLayout, tuiRender, tuiSearchHighlights, type LayoutBoxInternals } from "../patch/targets.ts";
+import { overlayMouseDispatch, scrollViewUpdateLayout, tuiRender, tuiSearchHighlights, type LayoutBoxInternals } from "../patch/targets.ts";
 import { type Color, colorToOklch, oklchColor, rgbColor } from "@earendil-works/pi-tui";
 import { childHeight } from "../patch/children.ts";
-import { childLinesOf, findScrollBox, indexSpans, layoutRootOf, linesWithin, locate, locateAll, paint, plainText, type Span } from "./locate.ts";
+import { childLinesOf, findScrollBox, indexSpans, layoutRootOf, linesWithin, locate, type Located, locateAll, paint, plainText, type Span } from "./locate.ts";
+import { type CellPart, cellPartAt } from "../cells/parts.ts";
 import { liveAttachments, type Attachment } from "./attach.ts";
 import { Tint } from "./tint.ts";
 import { focusProviders, type PiHost } from "./surfaces.ts";
+import { requestRepaint } from "../ui/view-repaint.ts";
 
 const OWNER = "neo-pi.focus";
 
@@ -42,6 +48,14 @@ interface ScrollViewInternals {
 	child?: Component;
 }
 
+/** The transcript cell under the pointer and the part of it there, each with its place on screen. */
+interface Hover {
+	cell: Component;
+	at: Located;
+	part: CellPart | undefined;
+	partAt: Located | undefined;
+}
+
 export class Focus {
 	private readonly paths = new Map<string, Component[]>();
 	/** Per context: where a selection started (a focus path), and the mode it belongs to. */
@@ -50,6 +64,10 @@ export class Focus {
 	private disposePaint: (() => void) | undefined;
 	private disposeSettle: (() => void) | undefined;
 	private disposeLayout: (() => void) | undefined;
+	private disposePointer: (() => void) | undefined;
+	/** The pointer's screen cell while no overlay is under it, and what the last frame showed there. */
+	private pointer: { x: number; y: number } | undefined;
+	private hovered: Hover | undefined;
 	/** True while the layout settles an attachment's scroll, so its render request is suppressed. */
 	private settling = false;
 	/** What a copy flashes, and the timer that ends it. */
@@ -62,6 +80,8 @@ export class Focus {
 		private readonly theme: Theme,
 		/** What is painted: the current context, its selected elements, and its region component. */
 		private readonly current: () => { context: string; selected: readonly Component[]; region: Component | undefined },
+		/** The transcript cells the pointer can highlight. */
+		private readonly hoverable: () => readonly Component[],
 		private readonly onError: (message: string) => void,
 	) {}
 
@@ -118,9 +138,22 @@ export class Focus {
 				}
 			},
 		});
+		this.disposePointer = patch(overlayMouseDispatch, {
+			owner: OWNER,
+			around(next, event) {
+				const overlay = next(event) as { hit: boolean };
+				focus.pointAt(overlay.hit ? undefined : { x: event.screenX, y: event.screenY });
+				return overlay;
+			},
+		});
+		if (!this.disposePointer) this.onError("pi-tui's TuiBase has no dispatchMouseToOverlay: the cell under the pointer is not highlighted");
 	}
 
 	stop(): void {
+		this.disposePointer?.();
+		this.disposePointer = undefined;
+		this.pointer = undefined;
+		this.hovered = undefined;
 		this.disposePaint?.();
 		this.disposePaint = undefined;
 		this.disposeSettle?.();
@@ -411,6 +444,46 @@ export class Focus {
 		return typeof get === "function" ? get.call(this.tui) : undefined;
 	}
 
+	/** Keep the pointer's place, and ask for a frame when it is on another cell or part than the last one showed. */
+	private pointAt(pointer: { x: number; y: number } | undefined): void {
+		this.pointer = pointer;
+		const hover = this.underPointer(layoutRootOf(this.tui));
+		const last = this.hovered;
+		this.hovered = hover;
+		if (hover?.cell === last?.cell && hover?.part?.component === last?.part?.component && hover?.part?.top === last?.part?.top) return;
+		// Only the tint changes, so the frame reuses every component's rows.
+		requestRepaint(this.tui);
+	}
+
+	/** The transcript cell under the pointer in the frame under `root`, and the part of it there. */
+	private underPointer(root: LayoutBoxInternals | undefined): Hover | undefined {
+		const { pointer } = this;
+		const view = pointer && this.scrollView();
+		const box = root && view && findScrollBox(root, view);
+		if (!pointer || !view || !box) return undefined;
+		const { rect, clip } = box;
+		if (pointer.x < clip.x || pointer.x >= clip.x + clip.width || pointer.y < clip.y || pointer.y >= clip.y + clip.height) return undefined;
+		const top = rect.y - view.scrollTop;
+		const row = pointer.y - top;
+		const spans = this.transcriptSpans();
+		for (const cell of this.hoverable()) {
+			const span = spans.get(cell);
+			if (!span || row < span.top || row >= span.top + span.height) continue;
+			const place = (rows: number, height: number, inset: number): Located => ({
+				rect: { x: rect.x + inset, y: top + rows, width: Math.max(0, rect.width - inset * 2), height },
+				clip,
+			});
+			const part = cellPartAt(cell, row - span.top);
+			return {
+				cell,
+				at: place(span.top, span.height, span.inset),
+				part,
+				partAt: part && place(span.top + part.top, part.height, span.inset + part.inset),
+			};
+		}
+		return undefined;
+	}
+
 	private paintFrame(screen: string[], root: LayoutBoxInternals): string[] {
 		// pi drew new rows: the span index is checked against them again on its next use.
 		if (this.spans) this.spans.checked = false;
@@ -430,7 +503,12 @@ export class Focus {
 			if (at) out = paint(out, at, tint, columns);
 		};
 		if (this.regions && region) paintAt(region, tints.region);
+		const hover = this.underPointer(root);
+		this.hovered = hover;
+		// The focus and the flash say more than the pointer does, so their tint stands alone.
+		if (hover && !selected.includes(hover.cell) && !flashingSet.has(hover.cell)) out = paint(out, hover.at, tints.hover, columns);
 		for (const element of lit) paintAt(element, tints.focus);
+		if (hover?.partAt && !flashingSet.has(hover.cell)) out = paint(out, hover.partAt, tints.hover, columns);
 		for (const element of flashing) paintAt(element, tints.flash);
 		const rows = this.flashing?.rows ?? [];
 		const view = rows.length > 0 ? this.scrollView() : undefined;
@@ -446,7 +524,7 @@ export class Focus {
 	}
 
 	/** Rebuilt when the theme or the terminal's colours change (`/theme`, a light/dark switch). */
-	private tints(): { focus: Tint; region: Tint; flash: Tint } {
+	private tints(): FocusTints {
 		// `ctx.ui.theme` follows `/theme`; its colours object is replaced whenever they change.
 		const theme = this.theme;
 		const colors = theme.colors;
@@ -456,7 +534,7 @@ export class Focus {
 		return this.tintCache;
 	}
 
-	private tintCache: { colors: unknown; base: Color | undefined; focus: Tint; region: Tint; flash: Tint } | undefined;
+	private tintCache: ({ colors: unknown; base: Color | undefined } & FocusTints) | undefined;
 	/** The terminal's own background, which rows without a background of their own show. */
 	private terminalBackground: Color | undefined;
 }
@@ -473,19 +551,27 @@ function darker(color: Color): Color {
 	return oklchColor(l < 0.5 ? Math.max(0, l - 0.07) : Math.min(1, l + 0.05), c, h);
 }
 
+interface FocusTints {
+	focus: Tint;
+	hover: Tint;
+	region: Tint;
+	flash: Tint;
+}
+
 /**
- * The focus, region and flash tints for `theme`, after catppuccin's nvim highlights: the focus
+ * The focus, hover, region and flash tints for `theme`, after catppuccin's nvim highlights: the focus
  * blends backgrounds 15% toward the theme's link colour (blue in catppuccin; nvim's `Search` uses
- * sky at 30%, its `DiffChange` blue at 7%), and the region 5%. The flash is the same blend at 45%,
+ * sky at 30%, its `DiffChange` blue at 7%), the cell under the pointer 9%, and the region 5%. The flash is the same blend at 45%,
  * three times the focus, so a copy stands out from the cursor it may sit on. `terminalBackground`
  * is what rows without a background of their own show.
  */
-export function focusTints(theme: Theme, terminalBackground?: Color): { focus: Tint; region: Tint; flash: Tint } {
+export function focusTints(theme: Theme, terminalBackground?: Color): FocusTints {
 	const { colors } = theme;
 	const mode = theme.getColorMode();
 	const base = terminalBackground ?? darker(colors.userMessageBg);
 	return {
 		focus: new Tint(colors.mdLink, 0.15, mode, base),
+		hover: new Tint(colors.mdLink, 0.09, mode, base),
 		region: new Tint(colors.mdLink, 0.05, mode, base),
 		flash: new Tint(colors.mdLink, 0.45, mode, base),
 	};

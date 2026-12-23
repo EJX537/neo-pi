@@ -169,6 +169,37 @@ function stampsOf(cell: Component): [Component, unknown, readonly Component[]][]
 	return stamps;
 }
 
+/** Whether the containers inside `cell` still hold the rows and children they were stamped with. */
+function unchanged(cell: Component): boolean {
+	const stamps = STAMPS.get(cell);
+	return (
+		stamps !== undefined &&
+		stamps.every(([container, lines, kids]) => (container as { childLines?: unknown }).childLines === lines && sameComponents(kids, (container as Children).children ?? []))
+	);
+}
+
+/** What each cell stands for, itself or its blocks, as read when it was last stamped. */
+const OWN = new WeakMap<Component, readonly Component[]>();
+
+/**
+ * The cells one cell stands for. A streamed reply changes the transcript's rows every frame, so
+ * its container's list is read again each time; only the reply's own blocks are then tested, not
+ * those of every message above it. Whether the cell shows at all is asked every time, since a
+ * layer on its render can hide it while the containers inside keep their rows.
+ */
+function cellsOfCell(cell: Component, h: PiHost): readonly Component[] {
+	if (!unchanged(cell)) {
+		STAMPS.set(cell, stampsOf(cell));
+		OWN.delete(cell);
+	}
+	if (!showsSomething(cell, h)) return NO_CELLS;
+	const kept = OWN.get(cell);
+	if (kept !== undefined) return kept;
+	const cells = blocksOf(cell, h)?.map(unwrap) ?? [cell];
+	OWN.set(cell, cells);
+	return cells;
+}
+
 /**
  * The cells of `component` and its descendants, read from the last list while its rows and its
  * children are the ones that list was read from. pi-tui keeps the array identity of an unchanged
@@ -187,13 +218,8 @@ function cellsOf(component: Component, h: PiHost): readonly Component[] {
 		const cached = CACHED.get(component);
 		if (cached !== undefined && fresh(component, frameOf(h))) return cached.cells;
 	}
-	if (isCell(component) || (children === undefined && !isChrome(component))) {
-		if (isCell(component)) STAMPS.set(component, stampsOf(component));
-		if (!showsSomething(component, h)) return NO_CELLS;
-		const blocks = blocksOf(component, h);
-		return blocks ? blocks.map(unwrap) : [component];
-	}
-	if (children === undefined) return NO_CELLS;
+	if (isCell(component)) return cellsOfCell(component, h);
+	if (children === undefined) return !isChrome(component) && showsSomething(component, h) ? [component] : NO_CELLS;
 	const cells: Component[] = [];
 	for (const child of children) cells.push(...cellsOf(child, h));
 	if (lines !== undefined) CACHED.set(component, { lines, children: [...children], cells });
@@ -218,10 +244,7 @@ function fresh(component: Component, frame: object | undefined): boolean {
 	const children = (component as Children).children;
 	if (isCell(component)) {
 		if (frame !== undefined && CHECKED.get(component) === frame) return true;
-		const stamps = STAMPS.get(component);
-		const ok =
-			stamps !== undefined &&
-			stamps.every(([container, lines, kids]) => (container as { childLines?: unknown }).childLines === lines && sameComponents(kids, (container as Children).children ?? []));
+		const ok = unchanged(component);
 		if (ok && frame !== undefined) CHECKED.set(component, frame);
 		return ok;
 	}
@@ -321,9 +344,16 @@ function rebuiltCell(cells: readonly Component[], h: PiHost): Component | undefi
 /**
  * The last cell when the session's cursor was last put right. A cursor resting on it is pinned:
  * a cell added below while the view follows the end takes the cursor along, the way the view goes.
- * Frames in another context leave it as it was, so the cursor catches up when the session is back.
+ * Frames in another context leave it as it was, so the cursor catches up when the session is back,
+ * unless `placeCursor` put it on a cell on the way.
  */
 let lastCell: Component | undefined;
+
+/** Put the cursor on `cell` for good: cells added below since the session's last frame do not move it. */
+export function placeCursor(h: PiHost, cell: Component): void {
+	lastCell = h.modes.focusables(undefined, SESSION).at(-1);
+	h.modes.setPath([cell], SESSION);
+}
 
 /**
  * Put the cursor on a cell if it has none (first use, or its cell went away), and move a pinned

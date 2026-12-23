@@ -7,6 +7,19 @@ The api does not break.
 - **`ui.attachBelow(cell, component, { slot, reveal })`** takes a slot, so two extensions can attach
   rows to one cell, and `reveal: false` for rows that must not scroll the view.
 - A vertical separator runs through pi's blank row under the transcript, so it meets what is below.
+- The transcript cell under the mouse pointer is highlighted, in a lighter tint than the cursor's.
+  `keys.focusTints` returns it as `hover`. A fold's item with its open body, and a registered cell drawn inside another
+  cell, light once more on top of it. A component with its own `toggleAt(row)` adds `itemAt(row)` to
+  light its items, as `FoldList` does.
+- A click, or `enter`, in the open body of a `FoldList` item closes that item. It used to expand the
+  whole cell. `enter` leaves the caret on the item's head.
+- A focusable float beside the transcript, such as `session-tree`'s timeline, no longer ties a mouse
+  selection to the screen: a drag in a table selects the block of cells, and any selection scrolls
+  with its text.
+- A selected block of table cells is highlighted without the borders between its columns, as it was
+  already without the lines between its rows.
+- A drag up or left after a double- or triple-click in a table selects the block of cells. It used to
+  stay in the column it started in.
 - **`cells.entryOf(cell)`** also finds the entry of a tool cell from before a compaction.
 - **`windows.openWin(buf, enter, { split, separator: false })`** opens a window with no separator
   beside it.
@@ -15,9 +28,16 @@ The api does not break.
 - A window opened `above` or `below` with a `size` keeps it when the terminal is resized, as one
   opened `left` or `right` does: the window it split takes the rest.
 - The session cursor stays on its cell when pi rebuilds the chat, as `/compact` does.
+- Leaving a message leaves the session cursor on the cell under the caret, also when cells were added
+  below in the meantime. It used to move to the newest cell.
 - The terminal's own cursor follows the caret in a message. It was hidden, at the last place written.
 - A window whose height changes is drawn at the new height in the same frame, not one frame later
   (a layer on `TuiAltScreen.refreshSearch`).
+- A terminal resize draws the cells on screen first, while the transcript follows its end. The cells
+  above render once the width holds still, or at the next key. On a session of 447 cells and with the
+  consumers loaded, a frame at a new width takes about 6 ms, where it took about 87 ms.
+- A streamed update of a reply costs less: splitting it into blocks skips the inline Markdown pass
+  outside tables, and the cell list keeps the blocks of every message that did not change.
 
 ## 0.1.2
 

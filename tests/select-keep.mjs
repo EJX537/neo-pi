@@ -297,6 +297,100 @@ await checkAsync("a table selection keeps its highlight on the table when the te
 	assert.equal(modes.focusables().filter((cell) => cell.constructor.name === "TableBlock").length, 1, "the table is still the table");
 });
 
+await checkAsync("a drag selects the same block of table cells in every direction, after one, two or three clicks", async () => {
+	const { chat, tui, frame, plain } = await boot({ columns: 46, rows: 30 });
+	chat.addChild(assistant([{ type: "text", text: "| name | value |\n|---|---|\n| alpha | beta |\n| gamma | delta |" }]));
+	tui.requestRender(true);
+	frame();
+	const screen = plain();
+	const at = (text) => {
+		const y = screen.findIndex((line) => line.includes(text));
+		return { x: screen[y].indexOf(text) + 1, y };
+	};
+	const send = (button, point, release = false) => {
+		tui.handleMouseEvent({ ...point, button, release });
+		frame();
+	};
+	const corners = [["alpha", "delta"], ["delta", "alpha"], ["gamma", "beta"], ["beta", "gamma"]];
+	for (const clicks of [1, 2, 3]) {
+		for (const [from, to] of corners) {
+			tui.clearTextSelection();
+			tui.lastClick = undefined;
+			for (let click = 1; click < clicks; click++) {
+				send(0, at(from));
+				send(0, at(from), true);
+			}
+			send(0, at(from));
+			send(32, at(to));
+			assert.equal(tui.getActiveSelectionText(), "alpha\tbeta\ngamma\tdelta", `${clicks} clicks, ${from} to ${to}`);
+			// Back over the start and out again: the anchor changes ends each time.
+			send(32, at(from));
+			send(32, at(to));
+			assert.equal(tui.getActiveSelectionText(), "alpha\tbeta\ngamma\tdelta", `${clicks} clicks, ${from} to ${to}, twice`);
+			send(0, at(to), true);
+			const lit = marked(frame()).map((row) => screen[row]).filter((line) => /alpha|gamma/.test(line));
+			assert.equal(lit.length, 2, "both rows are highlighted");
+		}
+	}
+});
+
+await checkAsync("a focusable float beside a table leaves a drag in it a block of cells, tied to the transcript", async () => {
+	const { chat, tui, frame, plain } = await boot({ columns: 46, rows: 20 });
+	const { neo } = await jiti.import(new URL("../src/api/neo.ts", import.meta.url).pathname);
+	chat.addChild(assistant([{ type: "text", text: "| name | value |\n|---|---|\n| alpha | beta |\n| gamma | delta |" }]));
+	tui.requestRender(true);
+	frame();
+	const buf = neo.windows.createBuf({ context: "session", render: () => Array(10).fill("|") });
+	for (const entered of [false, true]) {
+		const win = neo.windows.openWin(buf, entered, { float: { layout: (columns) => ({ row: 0, col: columns - 1, width: 1, height: 10 }) } });
+		tui.requestRender(true);
+		frame();
+		const screen = plain();
+		const at = (text) => {
+			const y = screen.findIndex((line) => line.includes(text));
+			return { x: screen[y].indexOf(text) + 1, y };
+		};
+		assert.equal(tui.hasOverlay(), true, "the float is an overlay to pi");
+		drag(tui, at("alpha"), at("delta"));
+		assert.equal(tui.getActiveSelectionText(), "alpha\tbeta\ngamma\tdelta");
+		assert.ok(tui.selectionAnchor.scrollView, "the selection moves with the transcript");
+		tui.clearTextSelection();
+		neo.windows.winClose(win);
+		frame();
+	}
+});
+
+await checkAsync("a block of table cells is highlighted without the lines between its rows and its columns", async () => {
+	const { chat, tui, frame, plain } = await boot({ columns: 46, rows: 20 });
+	chat.addChild(assistant([{ type: "text", text: "| a | b | c |\n|---|---|---|\n| one\\|x | `two` | three |\n| four | five \u2502 y | six |" }]));
+	tui.requestRender(true);
+	frame();
+	const at = (text) => {
+		const y = plain().findIndex((line) => line.includes(text));
+		return { x: plain()[y].indexOf(text), y };
+	};
+	drag(tui, at("one"), at("six"));
+	const screen = frame();
+	/** The characters of a row that are drawn in reverse video. */
+	const lit = (line) => {
+		let on = false;
+		let out = "";
+		for (const part of line.replace(/\x1b\]8;;\x07/g, "").split(/(\x1b\[[\d;]*m)/)) {
+			const sgr = /^\x1b\[([\d;]*)m$/.exec(part);
+			if (!sgr) out += on ? part : part.replace(/[^\u2502]/g, "").replace(/\u2502/g, "#");
+			else if (sgr[1] === "7") on = true;
+			else if (sgr[1] === "" || sgr[1] === "0" || sgr[1] === "27") on = false;
+		}
+		return out.replace(/ +/g, " ");
+	};
+	const row = at("one").y;
+	assert.equal(lit(screen[row]), "# one|x # two # three #", "the borders stay as they are, the cells are lit");
+	assert.equal(lit(screen[row + 1]), "", "and so is the line between the rows");
+	assert.equal(lit(screen[row + 2]), "# four # five \u2502 y # six #", "a \u2502 a cell holds is its text");
+	assert.deepEqual(screen.map((line) => piTui.stripTerminalSequences(line)), plain(), "the row's text does not move");
+	assert.equal(tui.getActiveSelectionText(), "one|x\ttwo\tthree\nfour\tfive \u2502 y\tsix");
+});
+
 // ── what pi already gets right ───────────────────────────────────────────────
 
 await checkAsync("a drag past the bottom edge scrolls the view and keeps extending", async () => {

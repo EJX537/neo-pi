@@ -329,7 +329,7 @@ export const interactiveSwitchTuiMode = target<unknown, [mode: string, restorePr
 /** pi-tui's unexported `TuiBase`, the parent of `TuiAltScreen`. */
 const tuiBase = () => Object.getPrototypeOf(TuiAltScreen.prototype) as object;
 
-/** Only fullscreen mode receives mouse input. `neo-pi/src/ui/pointer.ts` reports moves and presses. */
+/** Only fullscreen mode receives mouse input. `neo-pi/src/ui/pointer.ts` reports moves and presses, and `neo-pi.focus` finds the cell under the pointer. */
 export const overlayMouseDispatch = target<unknown, [event: TuiMouseEvent], unknown>({
 	id: "TuiBase.dispatchMouseToOverlay",
 	host: tuiBase,
@@ -402,6 +402,16 @@ export const tuiStart = target<{ mode: string }, [], void>({
 	id: "TuiBase.start",
 	host: tuiBase,
 	key: "start",
+});
+
+/**
+ * Every chunk of terminal input, before pi's listeners and the focused component see it.
+ * `neo-pi.resize` renders the cells a resize put off, so a key or a click reads real rows.
+ */
+export const tuiTerminalInput = target<unknown, [data: string], void>({
+	id: "TuiBase.handleTerminalInput",
+	host: tuiBase,
+	key: "handleTerminalInput",
 });
 
 /** A point of pi's fullscreen selection, in screen or scroll-content coordinates. */
@@ -489,6 +499,8 @@ export interface SelectionInternals {
 	currentLayout?: { root: LayoutBoxInternals };
 	selectionAnchor?: SelectionPoint;
 	selectionFocus?: SelectionPoint;
+	/** What a double- or triple-click selected, while a drag after it can extend it. */
+	selectionInitialRange?: SelectionBounds;
 	lastClick?: { timestamp: number };
 	getSelectionBounds(): SelectionBounds | undefined;
 	getSelectionSourceLine(point: SelectionPoint): string;
@@ -544,14 +556,14 @@ export const tuiSetLayoutRoot = target<LayoutRootInternals, [component: Componen
 
 /** The private `TuiBase` overlay state that `hasOverlay` layers read. */
 interface OverlayInternals {
-	overlayStack: { options?: { nonCapturing?: boolean } }[];
+	overlayStack: { component?: Component; options?: { nonCapturing?: boolean } }[];
 	isOverlayVisible(entry: unknown): boolean;
 }
 
 /**
  * Whether any overlay is visible, non-capturing ones included: a selection press anchors in
  * screen rows instead of the transcript's scroll content when it does. `neo-pi.copy.table`
- * counts only capturing overlays during that press.
+ * counts only capturing overlays during that press, and a float window only where it is drawn.
  */
 export const tuiHasOverlay = target<OverlayInternals, [], boolean>({
 	id: "TuiBase.hasOverlay",
@@ -571,9 +583,26 @@ export interface AltScreenInternals {
 	wheelScroll?: object;
 }
 
+/** The private renderer state that `neo-pi.resize` reads. */
+export interface ResizeInternals {
+	previousScreen: string[];
+	previousScreenWidth: number;
+	stopped: boolean;
+	/** True makes the next frame render its components instead of reusing the last frame's rows. */
+	contentChanged: boolean;
+	currentLayout?: unknown;
+	activeSearch?: unknown;
+	/** Undefined when nothing is selected, as after a plain click. */
+	getSelectionBounds(): SelectionBounds | undefined;
+	getPrimaryScrollView(): unknown;
+	/** Draws a frame before it returns. */
+	renderNow(): void;
+}
+
 /**
  * Paints one frame: `neo-pi.copy` reads a selection's text before pi lays it out and writes the
- * points back after, so a resize keeps it on the same text.
+ * points back after, so a resize keeps it on the same text. `neo-pi.resize` puts off the cells off
+ * screen when the width changed.
  */
 export const tuiRender = target<RenderInternals, [], void>({
 	id: "TuiAltScreen.doRender",
@@ -596,6 +625,13 @@ export const tuiSearchHighlights = target<unknown, [screen: string[], layout: { 
 	id: "TuiAltScreen.applySearchHighlights",
 	host: () => TuiAltScreen.prototype,
 	key: "applySearchHighlights",
+});
+
+/** Styles the selected part of one row, right after `getSelectionColumns` answered for that row. */
+export const tuiSelectionHighlight = target<unknown, [text: string], string>({
+	id: "TuiAltScreen.applySelectionHighlight",
+	host: () => TuiAltScreen.prototype,
+	key: "applySelectionHighlight",
 });
 
 /**
@@ -698,10 +734,12 @@ export const staticTargets: Target<any, any, any>[] = [
 	scrollViewUpdateLayout,
 	tuiPrepareTextLine,
 	tuiStart,
+	tuiTerminalInput,
 	tuiSetLayoutRoot,
 	tuiRefreshSearch,
 	tuiSearchHighlights,
 	tuiSelectionPaint,
+	tuiSelectionHighlight,
 	tuiRender,
 	...Object.values(selectionTargets),
 	tuiHasOverlay,

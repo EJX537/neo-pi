@@ -47,6 +47,7 @@ copy after `/reload` shares one map.
 | `cellActions(kind, cell)` | `src/cells/actions.ts` | what a cell of `kind` offers: extensions' additions first, then the built-in copies |
 | `registerCellAction(kind, id, action)` | `src/cells/actions.ts` | adds an action to a kind, from an extension that does not draw it |
 | `copyPngToClipboard(png)` | `src/cells/clipboard.ts` | puts a PNG on the system clipboard, for cells that draw a picture |
+| `cellPartAt(cell, row)` | `src/cells/parts.ts` | the part of a cell the pointer lights on `row`: a fold's item with its open body (`itemAt(row)`), else the innermost registered cell inside it |
 | `toggleFoldAt(component, row)` | `src/cells/folds.ts` | opens or closes the `FoldList` item on `row`, for a kind's own `toggle` |
 
 | `CellType` field | Meaning |
@@ -452,7 +453,7 @@ names where the code lives, not an import path.
 | `src/ui/cell-chrome.ts` | `moreCount`, `moreLines`, `earlierLines`, `formatDuration`, `expandKey` | the chrome tool cells share: the `⋮ n more lines ctrl+o` row, the live mark, the duration format |
 | `src/ui/chips.ts` | `activeChip`, `inactiveChip`, `chipLabel`, `rule` | tab-chip styling after herdr's tab bar: a solid accent chip, a muted chip, an accent rule |
 | `src/ui/fit.ts` | `fit(prefix, middle, suffix, width)` | fits styled pieces into a width, cutting the middle first so the prefix and suffix survive |
-| `src/ui/folds.ts` | `FoldList`, `FoldItem`, `FoldRow`, `isFoldTarget` | rows a reader opens one item at a time, drawn `▸`/`▾`, with one `toggleAt(row)` for a key and a click |
+| `src/ui/folds.ts` | `FoldList`, `FoldItem`, `FoldRow`, `isFoldTarget` | rows a reader opens one item at a time, drawn `▸`/`▾`, with one `toggleAt(row)` for a key and a click on an item's head or its open body, and `itemAt(row)` for the pointer's highlight |
 | `src/ui/frame.ts` | `frame` | the rounded frame for full screens and panes, with a label on each edge |
 | `src/ui/glass.ts` | `glass`, `installGlass` | see-through compositing for overlay rows that opt in, blending their blank cells with the row below |
 | `src/ui/lines.ts` | `Lines`, `CutLines`, `BandedLines` | components that draw a list of lines once per width and keep it until the width changes |

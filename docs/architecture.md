@@ -158,7 +158,7 @@ One row per directory. Main files are the ones a change usually starts from.
 | `actions/` | The menu on a transcript cell, opened by a right-click or `.`, and the commands that run a cell's action from a key | `index.ts` (`installActions`), `hover.ts` (`patchCell`, `patchMouseDispatch`), `menu.ts`, `commands.ts`, `toggle.ts`, `target.ts`, `state.ts` |
 | `api/` | The consumer api, the internal barrel, and the reload holds | `client.ts` (`neo` for consumers), `slot.ts` and `install.ts` (`installApi`, the queue), `neo.ts` (the `neo` neo-pi installs), `index.ts` (`registerSurface`, `getModes`, `runSlash`, `runAction`, `NATIVE_PRIORITY`, `EXTENSION_PRIORITY`), `reload.ts` (`holdReload`, `activeHolds`, `dropHolds`) |
 | `blocks/` | The one layer on `AssistantMessageComponent.updateContent`, and the splitters that turn part of a reply into a block | `layer.ts` (`installBlocks`), `registry.ts` (`registerBlockSplitter`), `cells.ts` (`installBlockCells`), `code.ts` (`registerCodeRenderer`), `fences.ts`, `table.ts`, `markdown.ts` |
-| `cells/` | The cell protocol: which components are cells, what a kind offers, and how a kind folds | `registry.ts` (`registerCell`, `cellTypeOf`, `onCellRegistered`), `actions.ts` (`cellActions`, `registerCellAction`), `folds.ts`, `clipboard.ts` (`copyPngToClipboard`) |
+| `cells/` | The cell protocol: which components are cells, what a kind offers, and how a kind folds | `registry.ts` (`registerCell`, `cellTypeOf`, `onCellRegistered`), `actions.ts` (`cellActions`, `registerCellAction`), `folds.ts`, `parts.ts` (`cellPartAt`), `clipboard.ts` (`copyPngToClipboard`) |
 | `copy/` | What a fullscreen selection copies and highlights, from source text rather than screen rows | `selection.ts` (`installSelection`), `table.ts` (`installTableSelection`), `protocol/`, `markdown.ts`, `messages.ts`, `box.ts`, `tool-cell.ts`, `settings.ts`, `index.ts` (`installCopy`) |
 | `core/` | The application-independent modal-key model, and the one read of a shared `globalThis` slot | `types.ts`, `registry.ts` (`registry`, `registerContext`, `setLayer`), `keymap.ts` (`compile`), `machine.ts` (`Machine`), `config.ts` (`userLayer`), `help.ts`, `describe.ts`, `global.ts` (`sharedState`) |
 | `defaults/` | pi's native set, registered through the api like any extension | `index.ts` (`registerDefaults`), `cells.ts` (`SESSION`), `message.ts` (`MESSAGE`), `caret-cursor.ts`, `visual.ts`, `prompt.ts`, `prompt-visual.ts`, `viewport.ts`, `pickers.ts` (`TREE`, `RESUME`, `PICKER`), `help-menu.ts`, `ids.ts` (`NORMAL`, `INSERT`, `VISUAL`, `INPUT`), `editor.ts` (`EditorInternals`) |
@@ -170,6 +170,7 @@ One row per directory. Main files are the ones a change usually starts from.
 | `notices/` | Ephemeral messages over a covering layout: pi transcript layers, `neo.notify`, the float and `msg` window views, the history ring and its pager | `install.ts` (`installNotices`), `source.ts`, `state.ts`, `config.ts` (`readMessages`), `notify.ts` (`notify`), `render.ts`, `float.ts`, `window.ts`, `pager.ts` (`openPager`, `closePager`), `view.ts` |
 | `patch/` | Layered patches on pi internals, one wrapper per method per process | `patch.ts` (`patch`, `original`, `owners`), `targets.ts`, `tui.ts` (`captureTui`), `interactive.ts` (`toolDefinition`), `reload.ts`, `README.md` |
 | `preview/` | A session's entries drawn the way pi's log draws them, at a width | `index.ts` (`drawPreview`), `entry.ts`, `cells.ts`, `compact.ts`, `cache.ts`, `still.ts`, `types.ts` |
+| `resize/` | Draws the cells on screen first after a terminal resize, and the rest when the width holds still or input arrives | `index.ts` (`installResize`) |
 | `ui/` | Components and helpers other extensions draw with, reached through `neo.ui`; no index | `frame.ts`, `lines.ts`, `rows.ts`, `chips.ts`, `folds.ts`, `action-strip.ts`, `tool-frame.ts`, `tool-box.ts`, `cell-chrome.ts`, `tool-glyph.ts`, `tool-name.ts`, `tool-style.ts`, `spinner.ts`, `glass.ts`, `pointer.ts`, `ansi.ts`, `fit.ts`, `text.ts`, `nerd-fonts.ts`, `output-pad.ts`, `view-repaint.ts` |
 | `user/` | The hook an extension draws user messages with; neo-pi owns the one patch that calls it | `cell.ts` (`registerUserCellRenderer`), `layer.ts` (`installUserCell`) |
 | `wheel/` | Velocity-based wheel acceleration in fullscreen on macOS | `index.ts` (`installWheel`) |
@@ -187,6 +188,7 @@ Outside `src/`: `package.json` (exports and the `pi.extensions` entry), `neo-pi.
 | Load | `guard.ts`, the entry's first import, then `claimInstance()` after every import | a copy from another directory is refused before any module installs a patch layer; a copy whose later import throws leaves no claim |
 | Load | `installBlocks(pi)`, `installBlockCells()` | pi may draw a transcript before `session_start`, and every reply goes through it |
 | Load | `installWindows()` | the window tree takes pi's root as pi sets it, and pi mounts before a late load such as `/reload`; one layer on `switchTuiMode` detaches every float window's overlay before pi checks its overlay stack and attaches them again after it |
+| Load | `installResize()` | its layers sit on the renderer's prototype and on `Container`, so they need no session |
 | Load | `installNotices()` | layers on `showError`, `showWarning` and `showStatus`, and syncs the notice views on notice, cover and TUI-switch changes |
 | Load | `installLive()` | the animation starts before `session_start`, and the session start restarts it |
 | Load | `installActions(pi)`, `installUserCell(pi)` | each registers the `session_start` listener it needs, and one added later misses this session's start |
@@ -288,6 +290,7 @@ that loads before or after neo-pi shares the same maps.
 | pi's live `InteractiveMode` | `pi-neo-pi/interactive-mode.v1` | `patch/interactive.ts` |
 | the message behind each live message component | `pi-neo-pi/messages.v1` | `patch/messages.ts` |
 | attached rows below transcript cells, and their host | `neo-pi.attach.v1` | `host/attach.ts` |
+| the transcript whose cells off screen still show an earlier width | `neo-pi.resize.v1` | `resize/index.ts` |
 | visible notices, history and messages settings | `neo-pi.notices.v1` | `notices/state.ts` |
 | the notices float buffer and window (`{ buf, win }`) | `neo-pi.notices.float.v2` | `notices/float.ts` |
 | the message history pager buffer and layout | `neo-pi.notices.pager.v1` | `notices/pager.ts` |
@@ -326,10 +329,11 @@ event. Everything modal lives behind that check.
 | modal keys, contexts, modes, the cell cursor, the caret, visual modes | yes | no; the host never starts |
 | buffers and windows, layouts | yes | no; `openWin` for a split throws outside fullscreen |
 | the copy layer and pi's selection pipeline | yes | no; `registerDefaults()` installs it at session start |
-| the cell menu, the focus tint, the hint, the indicator | yes | no; the menu needs the host or the pointer, and mouse input reaches components in fullscreen only |
+| the cell menu, the focus tint, the highlight on the cell under the pointer, the hint, the indicator | yes | no; the menu needs the host or the pointer, and mouse input reaches components in fullscreen only |
 | block splitters, tables, code fences, the user-cell hook | yes | yes; installed at load, before the first draw |
 | the display features, `fallbackTitle` and `thinkingLabel` | yes | yes; the switches are read at load for this reason |
 | live glyphs | in-place writes | no; `live()` returns plain text, since pi-tui ≥ 1.10 draws regular mode without `applyLineResets` |
+| a resize that draws the cells on screen first | yes, on pi-tui ≥ 1.11, while the transcript follows its end | no |
 | wheel acceleration | yes | no; a `TuiMainScreen` has no accelerator to patch |
 | reload holds | yes | yes; the layers sit on both reload paths |
 
@@ -426,6 +430,7 @@ variables change what they run against:
 | `focus` | focus: cell navigation, scrolling to focus, the tint, focus providers |
 | `copy`, `copy-review`, `copy-diff`, `copy-speed` | the copy pipeline under pi's fullscreen selection, a diff cell's copy, copy cost |
 | `padding`, `select-keep`, `cell-caret` | padding stays out of a copy; a selection survives a resize; where the caret starts |
+| `resize` | the first frame at a new width, a drag, and what settles the cells off screen |
 | `yank` | `y` in each context, and the flash that names what it took |
 | `render` | the host against a renderer pi builds later, and a session that starts in regular mode |
 | `blocks`, `tables` | the block hook and splitter order; tables as cells |

@@ -223,6 +223,45 @@ await checkAsync("a message that draws more blocks after a re-render is listed a
 	assert.deepEqual(modes.focusables(), []);
 });
 
+await checkAsync("a message rebuilt with the same rows is listed as its new blocks while another reply grows", () => {
+	const content = [
+		{ type: "thinking", thinking: "pondering it" },
+		{ type: "text", text: "the answer" },
+	];
+	const settled = new agent.AssistantMessageComponent({ role: "assistant", content, stopReason: "endTurn" }, false, agent.getMarkdownTheme());
+	const growing = reply("a");
+	chat.addChild(settled);
+	chat.addChild(growing);
+	tui.requestRender(true);
+	frame();
+	const before = modes.focusables();
+	assert.equal(before.length, 3);
+
+	growing.updateContent({ role: "assistant", content: [{ type: "text", text: "a\n\nb" }], stopReason: "endTurn" });
+	tui.requestRender();
+	frame();
+	assert.deepEqual(modes.focusables(), before, "a settled message keeps its blocks");
+
+	settled.invalidate();
+	settled.contentContainer.clear();
+	settled.updateContent({ role: "assistant", content: content.map((part) => ({ ...part })), stopReason: "endTurn" });
+	for (const [index, child] of settled.contentContainer.children.entries()) {
+		if (child instanceof piTui.Markdown) settled.contentContainer.children[index] = new piTui.Markdown(child.text, 0, 0, agent.getMarkdownTheme());
+	}
+	growing.updateContent({ role: "assistant", content: [{ type: "text", text: "a\n\nb\n\nc" }], stopReason: "endTurn" });
+	tui.requestRender();
+	frame();
+	const answer = settled.contentContainer.children.findLast((child) => child instanceof piTui.Markdown);
+	assert.ok(modes.focusables().includes(answer), "the rebuilt block is the cell");
+	assert.ok(!modes.focusables().includes(before[1]), "the block it replaced is not");
+
+	chat.removeChild(settled);
+	chat.removeChild(growing);
+	tui.requestRender(true);
+	frame();
+	assert.deepEqual(modes.focusables(), []);
+});
+
 await checkAsync("the span index follows a re-render: the cells move to their new rows", () => {
 	const first = reply("first message");
 	const second = user("second message");

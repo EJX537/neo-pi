@@ -31,6 +31,7 @@ import { installDisplay } from "../display/index.ts";
 import { installUserCell } from "../user/index.ts";
 import { installWheel } from "../wheel/index.ts";
 import { adoptMounted, installWindows } from "../windows/index.ts";
+import { installResize } from "../resize/index.ts";
 import { installNotices } from "../notices/install.ts";
 import { closePager, openPager } from "../notices/pager.ts";
 import { setNoticeTheme } from "../notices/state.ts";
@@ -55,6 +56,8 @@ export default function neoPi(pi: ExtensionAPI) {
 	installBlockCells();
 	// At load, before pi mounts the fullscreen layout: the window tree takes pi's root as it is set.
 	installWindows();
+	// At load, on the renderer's prototype: a resize draws the cells on screen before the others.
+	installResize();
 	// At load: layers on pi's showError, showWarning and showStatus, and keeps the notice views in step.
 	installNotices();
 	// Animation runs in fullscreen only, with or without the modal-keys host. At load there is no

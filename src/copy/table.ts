@@ -42,8 +42,11 @@ import {
 	type SelectionPoint as Point,
 	selectionTargets,
 	tuiHasOverlay,
+	tuiSelectionHighlight,
 } from "../patch/targets.ts";
 import { sharedState } from "../core/global.ts";
+import { contains } from "../ui/pointer.ts";
+import { state as windowState } from "../windows/state.ts";
 
 /** pi's selection, plus the column cut this file layers on and calls back into. */
 type SelectionInternals = PiSelection & {
@@ -76,9 +79,11 @@ interface Shared {
 	};
 	/**
 	 * The table the active selection started on, the cell it started in, and its scroll view, with
-	 * the selection point pi set for the press: only the selection anchored there is this table's.
+	 * the points pi may anchor that selection at: only a selection anchored at one is this table's.
+	 * A drag after a double- or triple-click anchors at either end of the range the click selected,
+	 * whichever is away from the pointer.
 	 */
-	anchored?: Placement & { block: CopyTable; row: number; column: number; scrollView: object; anchor: Point };
+	anchored?: Placement & { block: CopyTable; row: number; column: number; scrollView: object; anchors: readonly Point[] };
 }
 
 /** Where a block sits in scroll content: the content row of its first line and its column offset. */
@@ -99,8 +104,24 @@ interface Rectangle {
  */
 const SHARED = Symbol.for("neo-pi/copy-table-state");
 const shared = sharedState<Shared>(SHARED, () => ({}));
-/** True while pi handles a selection press; read by the `hasOverlay` layer. */
-let pressing = false;
+/**
+ * The `│` between the selected columns of the row pi asked about last, in columns of its selected
+ * text. pi highlights that row next.
+ */
+let innerBorders: readonly number[] = [];
+
+/** The press pi's selection handler is on, in screen cells; read by the `hasOverlay` layer. */
+let pressing: { x: number; y: number } | undefined;
+
+/**
+ * Whether `overlay` is one of neo-pi's float windows and the press is outside it. A focusable float
+ * is a capturing overlay to pi, but it is no dialog: one can stay open beside the transcript, as a
+ * timeline on its edge does.
+ */
+function isFloatAside(overlay: Component | undefined, { x, y }: { x: number; y: number }): boolean {
+	const float = overlay && windowState().floats.find((entry) => entry.win.view === overlay);
+	return float !== undefined && !contains(float.handle?.getBounds(), x, y);
+}
 
 /**
  * For a table block's `handleMouse`: a left press landed on `line` of `block`. pi dispatches the
@@ -174,7 +195,7 @@ function placement(screen: SelectionInternals): (Placement & { block: CopyTable 
 	if (!anchored) return undefined;
 	const anchor = screen.selectionAnchor;
 	// A rewrap moves the press's anchor; it does not start another selection.
-	if (!anchor || (anchor !== anchored.anchor && rewrappedFrom(anchor) !== anchored.anchor)) {
+	if (!anchor || !anchored.anchors.includes(rewrappedFrom(anchor) ?? anchor)) {
 		shared.anchored = undefined;
 		return undefined;
 	}
@@ -313,17 +334,23 @@ function sourceSelection(screen: SelectionInternals): string | undefined {
 
 export function installTableSelection(): () => void {
 	setTablePress(notePress);
+	// A copy of this module from before a `/reload` may have kept another shape here.
+	shared.anchored = undefined;
 
 	// pi anchors a press in screen rows while any overlay shows, non-capturing ones included (the
 	// subagent card, hover overlays). Such a selection has no scroll view, so tables ignore it, and
 	// it stays on its screen rows while streamed output scrolls the transcript under it. During the
-	// press only capturing overlays count; a modal overlay still keeps selection on the screen.
+	// press only capturing overlays count, and a float only where it is drawn; a modal overlay still
+	// keeps selection on the screen.
 	const disposers = [
 		patch(tuiHasOverlay, {
 			owner: OWNER,
 			around(next) {
-				if (!pressing) return next();
-				return this.overlayStack.some((entry) => !entry.options?.nonCapturing && this.isOverlayVisible(entry));
+				const press = pressing;
+				if (!press) return next();
+				return this.overlayStack.some(
+					(entry) => !entry.options?.nonCapturing && this.isOverlayVisible(entry) && !isFloatAside(entry.component, press),
+				);
 			},
 		}),
 	];
@@ -387,18 +414,19 @@ export function installTableSelection(): () => void {
 				const isPress = !event.release && (event.button & 32) === 0 && (event.button & 3) === 0;
 				// A new press starts a new selection; the last one's table must not answer its word lookup.
 				if (isPress) shared.anchored = undefined;
-				pressing = isPress;
+				pressing = isPress ? event : undefined;
 				try {
 					next(event);
 				} finally {
-					pressing = false;
+					pressing = undefined;
 				}
 				if (!isPress) return;
 				const anchor = this.selectionAnchor;
+				const range = this.selectionInitialRange;
 				const { press } = shared;
 				shared.anchored =
 					press?.place && anchor?.scrollView && press.screenX === event.x && press.screenY === event.y
-						? { block: press.block, ...press.place, row: press.row, column: press.column, scrollView: anchor.scrollView, anchor }
+						? { block: press.block, ...press.place, row: press.row, column: press.column, scrollView: anchor.scrollView, anchors: range ? [range.start, range.end] : [anchor] }
 						: undefined;
 			}),
 		);
@@ -411,19 +439,19 @@ export function installTableSelection(): () => void {
 
 		disposers.push(
 			layer(t.getSelectionColumns, function (next, line, row, selection, minColumn = 0, maxColumn = visibleWidth(line)) {
+				innerBorders = [];
 				const anchor = this.selectionAnchor;
 				const bounds = this.getSelectionBounds();
 				const placed = placement(this);
 				const rect = placed && bounds && rectangle(this, placed);
 				if (placed && bounds && rect) {
-					// One solid block from the first column's left border to the last column's right border,
-					// separators and inner borders included, like a spreadsheet's selection.
+					// From the first column's left border to the last column's right border. The highlight
+					// leaves out the borders between them, as it does the lines between the rows.
 					const borders = placed.block.borders();
 					const shift = selection.start.col - bounds.start.col + placed.left;
-					return {
-						start: Math.max(minColumn, shift + borders[rect.columns[0]] + 1),
-						end: Math.min(maxColumn, shift + borders[rect.columns[1] + 1]),
-					};
+					const start = Math.max(minColumn, shift + borders[rect.columns[0]] + 1);
+					innerBorders = borders.slice(rect.columns[0] + 1, rect.columns[1] + 1).map((border) => shift + border - start);
+					return { start, end: Math.min(maxColumn, shift + borders[rect.columns[1] + 1]) };
 				}
 				const cell = anchor && bounds ? cellUnder(this, anchor) : undefined;
 				if (!cell || !bounds) return next(line, row, selection, minColumn, maxColumn);
@@ -451,6 +479,24 @@ export function installTableSelection(): () => void {
 			}),
 		);
 	}
+
+	disposers.push(
+		patch(tuiSelectionHighlight, {
+			owner: OWNER,
+			around(next, text) {
+				const borders = innerBorders.filter((border) => isBorderAt(text, border));
+				innerBorders = [];
+				if (borders.length === 0) return next(text);
+				let out = "";
+				let from = 0;
+				for (const border of borders) {
+					out += next(sliceByColumn(text, from, border - from, true)) + sliceByColumn(text, border, 1, true);
+					from = border + 1;
+				}
+				return out + next(sliceByColumn(text, from, Math.max(0, visibleWidth(text) - from), true));
+			},
+		}),
+	);
 
 	return () => {
 		for (const dispose of disposers) dispose?.();

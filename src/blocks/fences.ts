@@ -7,7 +7,7 @@
  * prose: splitting it out would break the surrounding block.
  */
 
-import { Marked } from "@earendil-works/pi-tui";
+import { Marked, type Tokens } from "@earendil-works/pi-tui";
 import { type TableData, tableData } from "./table.ts";
 
 /** A piece of a reply: prose Markdown, one top-level code fence, or one table. */
@@ -24,10 +24,30 @@ interface Token {
 }
 
 const lexer = new Marked();
+type TokensList = ReturnType<typeof lexer.lexer>;
 
 function isSplitFence(token: Token): boolean {
 	if (token.type !== "code" || !/^ {0,3}(`{3,}|~{3,})/.test(token.raw)) return false;
 	return token.lang?.trim().split(/\s+/, 1)[0]?.toLowerCase() !== "mermaid";
+}
+
+/**
+ * marked's block pass over `markdown`, without the inline pass that takes most of a full lex: a
+ * reply is split again on every streamed update. Only table cells get inline tokens, which copying
+ * a selection inside a cell reads.
+ */
+function lexBlocks(markdown: string): TokensList {
+	const lex = new lexer.Lexer(lexer.defaults);
+	// lex() normalizes line endings before its block pass; blockTokens() does not.
+	lex.blockTokens(markdown.replace(/\r\n?/g, "\n"), lex.tokens);
+	const cells = new Set<unknown>();
+	for (const token of lex.tokens) {
+		if (token.type !== "table") continue;
+		const table = token as Tokens.Table;
+		for (const row of [table.header, ...table.rows]) for (const cell of row) cells.add(cell.tokens);
+	}
+	if (cells.size > 0) for (const { src, tokens } of lex.inlineQueue) if (cells.has(tokens)) lex.inlineTokens(src, tokens);
+	return lex.tokens;
 }
 
 /** A fence opener, or a table delimiter row such as `|---|---|` or `--- | :---:`. */
@@ -46,7 +66,7 @@ export function splitFences(markdown: string): FenceSegment[] {
 		if (pending.trim() !== "") segments.push({ kind: "markdown", text: pending });
 		pending = "";
 	};
-	const tokens = lexer.lexer(markdown);
+	const tokens = lexBlocks(markdown);
 	for (const token of tokens as Token[]) {
 		if (token.type === "table") {
 			flush();
