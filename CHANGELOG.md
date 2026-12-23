@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- **`ui.registerTool(name, { preview: "plain" })`** draws the tool's calls in a session preview with
+  pi's plain cell, for a renderer that attaches to the live session while it draws. neo-pi no longer
+  holds a list of such tools by name, so an extension with one has to set it.
+- The suites need no other extension, and `NEO_PI_CONSUMERS` is gone.
+
 ## 0.1.3
 
 The api does not break.

@@ -2,7 +2,7 @@
  * Checks for neo-pi/src/live and neo-pi/src/ui/view-repaint against a real TuiAltScreen over a
  * fake terminal: markers never reach the terminal, slots are placed at the right cell, ticks
  * write in place without a render, and cut, covered, resized or highlighted slots are handled.
- * The subagents card and preview are overlays too, so their slots get the same treatment.
+ * An extension's cards are overlays too, so their slots get the same treatment.
  *
  * Timer-driven checks poll for the expected effect with a deadline instead of sleeping a fixed
  * time, and every check starts with no live slots so a timer from an earlier check cannot serve it.
@@ -11,7 +11,7 @@
  */
 
 import assert from "node:assert/strict";
-import { consumer, CONSUMERS, createReporter, jiti, needsConsumers, PI, src, TUI_ENTRY } from "./harness.mjs";
+import { createReporter, jiti, PI, src, TUI_ENTRY } from "./harness.mjs";
 
 const { installLive, live, dropLive, placedSlots, fallbackSlots, timerRunning } = await jiti.import(src("src/live/index.ts"));
 /** pi's renderer proxy, as neo-pi's session start passes it: live() marks its text only in fullscreen. */
@@ -20,7 +20,6 @@ const piScreen = { mode: "fullscreen" };
 installLive(piScreen);
 const { state: liveState } = await jiti.import(src("src/live/state.ts"));
 const { requestRepaint } = await jiti.import(src("src/ui/view-repaint.ts"));
-const AgentPanel = CONSUMERS === undefined ? undefined : (await jiti.import(consumer("pi-subagent-systems/src/client/ui/panel.ts"))).AgentPanel;
 const { TuiAltScreen, Container, VStack, ScrollView, truncateToWidth, wrapTextWithAnsi } = await import(TUI_ENTRY);
 const { installWindows } = await jiti.import(src("src/windows/index.ts"));
 const api = await jiti.import(src("src/api/index.ts"));
@@ -108,20 +107,6 @@ const line = (textFn) => ({
 	invalidate() {},
 });
 const written = (terminal) => terminal.out.join("");
-
-/** Gaps in ms between the next `count` writes; fails when they do not arrive in time. */
-async function cadence(terminal, count, ms = 2000) {
-	await until(() => terminal.stamps.length >= count, `got ${terminal.stamps.length} writes, wanted ${count}`, ms);
-	const stamps = terminal.stamps.slice(0, count);
-	return stamps.slice(1).map((at, i) => at - stamps[i]);
-}
-
-/** The 80 ms live rate, not one write per frame. */
-function assertLiveRate(gaps) {
-	for (const gap of gaps) assert.ok(gap >= 50 && gap <= 200, `writes ${gaps.join(", ")}ms apart are not the live rate`);
-	const mean = gaps.reduce((sum, gap) => sum + gap, 0) / gaps.length;
-	assert.ok(mean < 110, `writes average ${mean}ms apart, not the live rate`);
-}
 
 let frame = 0;
 const spinner = { text: () => "abcd"[frame % 4], invalidate() {} };
@@ -385,108 +370,8 @@ await check("the transcript pi prints while the external editor runs strips the 
 
 // ── live slots in overlays ──────────────────────────────────────────────────
 
-/** A running agent, as the client reports it. */
-function runningAgent(id = "agent-1") {
-	const usage = { input: 100, output: 200, cacheRead: 0, cacheWrite: 0, cost: 0, toolCalls: 3 };
-	return {
-		id,
-		type: "explore",
-		description: "find the parser",
-		status: "running",
-		startedAt: Date.now() - 5000,
-		sessionFile: undefined,
-		turns: 2,
-		compactions: 0,
-		live: true,
-		usage,
-		runUsage: usage,
-	};
-}
-
-/** Counts the renders of every overlay shown on `tui`, which serves as pi's live TUI. */
-function countOverlays(tui) {
-	const counts = { renders: 0 };
-	const show = tui.showOverlay.bind(tui);
-	tui.showOverlay = (component, options) => {
-		const render = component.render.bind(component);
-		component.render = (...args) => {
-			counts.renders++;
-			return render(...args);
-		};
-		return show(component, options);
-	};
-	return { counts, restore: () => delete tui.showOverlay };
-}
-
 // The card and the preview are float windows, which draw on neo-pi's window mount.
 const stopWindows = installWindows();
-
-await check("the agent card's spinner and elapsed time animate at the live rate", async () => {
-	needsConsumers();
-	const { tui, terminal } = fullscreen(60, 14);
-	const agent = runningAgent();
-	const client = { list: () => [agent], get: (id) => (id === agent.id ? agent : undefined), session: () => undefined };
-	const panel = new AgentPanel(() => client);
-	const overlays = countOverlays(tui);
-	const slots = [`subagents:card:spin:${agent.id}`, `subagents:card:elapsed:${agent.id}`];
-	try {
-		panel.attach({ theme, setWidget: (_key, value) => typeof value === "function" && value(tui, {}) });
-		tui.doRender();
-
-		const spin = placedSlots().find((p) => p.id === slots[0]);
-		const time = placedSlots().find((p) => p.id === slots[1]);
-		assert.equal(spin?.row, 1, "the spinner is not on the card");
-		assert.equal(time?.row, 1, "the elapsed time is not on the card");
-		assert.ok(spin.col < time.col, "the elapsed time is not after the spinner");
-		assert.equal(fallbackSlots().size, 0, "a card slot fell back to re-rendering");
-		assert.ok(!written(terminal).includes("pi-live"), "marker leaked");
-
-		await sleep(30);
-		const rendered = overlays.counts.renders;
-		terminal.out.length = 0;
-		terminal.stamps.length = 0;
-		assertLiveRate(await cadence(terminal, 5));
-		assert.equal(overlays.counts.renders, rendered, "the card re-rendered to animate");
-	} finally {
-		// The panel polls for agents to show; without this a failed check would hold the process open.
-		panel.dispose();
-		overlays.restore();
-	}
-	for (const id of slots) assert.ok(!liveState.slots.has(id), `${id} outlived the card`);
-});
-
-await check("the preview's status and activity spinners animate at the live rate", async () => {
-	needsConsumers();
-	const { tui, terminal } = fullscreen(60, 24);
-	const agent = runningAgent();
-	const session = { subscribe: () => () => {}, messages: [{ role: "user", content: "find the parser" }], thinkingLevel: "low" };
-	const client = {
-		list: () => [agent],
-		get: (id) => (id === agent.id ? agent : undefined),
-		session: (id) => (id === agent.id ? session : undefined),
-	};
-	const panel = new AgentPanel(() => client);
-	const slots = ["spin", "activity", "elapsed"].map((name) => `subagents:preview:${name}:${agent.id}`);
-	try {
-		panel.attach({ theme, setWidget: (_key, value) => typeof value === "function" && value(tui, {}) });
-		tui.doRender();
-		assert.equal(panel.openAgent(agent.id), true, "the preview did not open");
-		tui.doRender();
-		tui.doRender();
-
-		for (const id of slots) assert.ok(placedSlots().some((p) => p.id === id), `${id} is not placed in the preview`);
-		assert.equal(fallbackSlots().size, 0, "a preview slot fell back to re-rendering");
-		assert.ok(!written(terminal).includes("pi-live"), "marker leaked");
-
-		await sleep(30);
-		terminal.out.length = 0;
-		terminal.stamps.length = 0;
-		assertLiveRate(await cadence(terminal, 5));
-	} finally {
-		panel.dispose();
-	}
-	for (const id of slots) assert.ok(!liveState.slots.has(id), `${id} outlived the preview`);
-});
 
 stopWindows();
 delete globalThis[Symbol.for("pi.neo-pi.windows.v3")];

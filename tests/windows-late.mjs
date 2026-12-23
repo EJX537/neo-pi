@@ -3,8 +3,6 @@
  * started before the window code existed. pi sets its root once, at mount, so the windows layer
  * never sees it; neo-pi must take the mounted root at session start. Its own process, because
  * the window state lives on `globalThis`.
- *
- * Run: node tests/test-neo-pi-windows-late.mjs
  */
 import { createReporter, jiti, loadExtension, PI, TUI_ENTRY } from "./harness.mjs";
 import { mkdtempSync } from "node:fs";

@@ -1,9 +1,9 @@
 /** neo-pi actions: the right-click cell menu, its anchor, and the commands the keys run. */
 import assert from "node:assert/strict";
-import {  mkdtempSync } from "node:fs";
+import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { consumer, CONSUMERS, createReporter, jiti, loadExtension, needsConsumers, PI, TUI_ENTRY } from "./harness.mjs";
+import { createReporter, jiti, PI, TUI_ENTRY } from "./harness.mjs";
 
 const tui = await import(TUI_ENTRY);
 const agent = await import(`${PI}/@earendil-works/pi-coding-agent/dist/index.js`);
@@ -45,19 +45,12 @@ piPatch.patch(piPatch.layoutMouseDispatch, {
 });
 
 // neo-pi owns the layer on AssistantMessageComponent.updateContent and splits the fences and tables
-// itself; neo-pi-code-cell supplies the block that draws a fence.
+// itself; an extension supplies the block that draws a fence.
 const blocks = await jiti.import(new URL("../src/blocks/index.ts", import.meta.url).pathname);
 /** The block layer watches the session for the UI it reports a failure to; these checks have none. */
 blocks.installBlocks();
 blocks.installBlockCells();
 
-// neo-pi-code-cell registers the code blocks as cells; the actions layer draws on any cell.
-const cellHandlers = new Map();
-if (CONSUMERS !== undefined) {
-	const cellFactory = await loadExtension(consumer("neo-pi-code-cell/index.ts"));
-	cellFactory({ on: (name, fn) => cellHandlers.set(name, fn) });
-	cellHandlers.get("session_start")({}, { hasUI: true, ui: { theme } });
-}
 
 const notes = [];
 const flashes = [];
@@ -256,8 +249,8 @@ await checkAsync("a right-click near the right edge shifts the menu left to stay
 	assert.equal(actionsState.closeMenu, undefined, "the menu closed");
 });
 
-// The action set behind the menu, shared with neo-pi-code-cell through neo-pi/cells. What a code
-// block runs is dynamic-bash-cell's, tested in tests/test-dynamic-bash-cell-run.mjs.
+// The action set behind the menu, shared with extensions through `neo.cells`. What a code
+// block runs comes from an extension.
 const { copyTargets } = cells;
 const labelsAndText = (kind, cell) => copyTargets(kind, cell).map(({ label, text }) => [label, text()]);
 
@@ -336,24 +329,6 @@ test("a blank table still offers the CSV copy its commas fill, and no TSV or mar
 // A code block inside a message, for the innermost cell that takes the menu.
 const assistant = (text) => new agent.AssistantMessageComponent({ role: "assistant", content: [{ type: "text", text }], stopReason: "stop" });
 
-test("a right-click on a code block inside a reply opens the code block's menu", () => {
-	needsConsumers();
-	const message = assistant("Intro.\n\n```sh\necho hi\n```\n");
-	root.clear();
-	root.addChild(message);
-	const block = message.contentContainer.children.find((child) => child.constructor.name === "CodeBlock");
-	const row = plainLines(message).findIndex((line) => line.startsWith("  sh ─"));
-	const before = lines();
-	const result = rightPress(5, row);
-	assert.equal(result.target?.component, block, "the code block cell wins over the reply");
-	assert.equal(openMenuCount(), 1, "the code block opened its menu");
-	assert.equal(menuPlacement().row, row + 1, "the menu opens at the pointer row");
-	const [tabs, underline] = menuRows().map(stripTerminalSequences);
-	assert.match(tabs, /copy/);
-	assert.match(underline, /─ code cell ─/);
-	assert.deepEqual(lines(), before, "no row is changed by the actions layer");
-});
-
 // The commands: the same actions, reached from a key on the cell under the session cursor.
 const { registry } = await jiti.import(new URL("../src/core/index.ts", import.meta.url).pathname);
 
@@ -399,7 +374,7 @@ test("the actions layer binds . in the session, and leaves r and y to their owne
 	});
 	assert.equal(registry().contexts.get("menu.cell")?.defaultMode, "normal", "the menu context is registered at install");
 	for (const id of ["menu.next", "menu.previous", "menu.pick", "menu.close"]) assert.ok(registry().commands.has(id), id);
-	assert.ok(!registry().commands.has("cell.run"), "dynamic-bash-cell registers the run command, not neo-pi");
+	assert.ok(!registry().commands.has("cell.run"), "an extension registers the run command, not neo-pi");
 	assert.ok(registry().commands.has("cell.menu"));
 	assert.ok(registry().commands.has("cell.copy"));
 	assert.ok(registry().commands.has("cell.copyMarkdown"));
@@ -522,44 +497,6 @@ await checkAsync("another extension's registered cell gets its menu on right-cli
 	assert.match(tabs, /copy art/);
 	assert.match(underline, /─ diagram cell ─/);
 	assert.deepEqual(lines(), before, "no row is changed by the actions layer");
-	closeMenu();
-	await settle();
-});
-
-await checkAsync("user cell boxed by tool-display opens its menu on right-click and stays undecorated", async () => {
-	needsConsumers();
-	const ctx = { hasUI: true, ui };
-	const { installUserBar } = await jiti.import(consumer("tool-display/src/user-box/index.ts"));
-	installUserBar();
-	await fire(actionHandlers, "session_start", {}, ctx);
-
-	const message = new agent.UserMessageComponent("boxed message");
-	root.clear();
-	root.addChild(message);
-	assert.ok(plainLines(message)[0].includes("▍"), "the box starts on its bar: pi draws the blank row above it");
-	const before = lines();
-	const row = contentRow(message);
-	const result = rightPress(5, row);
-	assert.ok(result, "the boxed cell handles the right press");
-	assert.equal(openMenuCount(), 1);
-	assert.equal(menuPlacement().row, row + 1, "the menu opens at the pointer row");
-	assert.deepEqual(lines(), before, "the actions layer changes no row");
-	noChip();
-
-	await fire(actionHandlers, "session_start", {}, ctx);
-	noChip();
-	assert.deepEqual(lines(), before, "wrapping draws no chip");
-	// The actions layer adds no render layer, so neo-pi's user cell is the only layer on pi's render.
-	assert.deepEqual(piPatch.owners(piPatch.userMessageRender), ["neo-pi.user-cell"]);
-
-	// Loading the actions layer again (a reload) replaces its layer instead of stacking it.
-	installActions(fakePi);
-	await fire(actionHandlers, "session_start", {}, ctx);
-	const oldWin = menuWin();
-	assert.ok(rightPress(5, row), "the reloaded cell still handles the right press");
-	assert.equal(openMenuCount(), 1, "reload opens one menu, not two");
-	assert.notEqual(menuWin(), oldWin, "the new press opened the new menu");
-	assert.deepEqual(lines(), before, "reload draws no chip");
 	closeMenu();
 	await settle();
 });
@@ -766,32 +703,6 @@ const cursorOn = (target) =>
 const fenceRow = (message) => plainLines(message).findIndex((line) => line.startsWith("  sh ─"));
 /** The blocks pi draws in a reply, without the spacers it pads each one with. */
 const replyBlocks = (message) => message.contentContainer.children.filter((child) => !(child instanceof tui.Spacer));
-
-test("the cursor's cell is the innermost registered cell: the code block, not the reply", () => {
-	needsConsumers();
-	root.clear();
-	const message = assistant("Intro.\n\n\`\`\`sh\necho hi\n\`\`\`\n");
-	root.addChild(message);
-	assert.equal(replyBlocks(message).length, 2, "pi draws the reply as two blocks");
-	cursorOn(message);
-	const cell = cursorCell(message);
-	assert.notEqual(cell, message, "the reply is not the cursor's cell");
-	assert.equal(cells.cellTypeOf(cell)?.kind, "code", "the code block is");
-	assert.equal(cursorAt(message), cell, "the cursor cell is the same innermost cell");
-});
-
-test("a one-block reply is one cell, and the block drawn inside it takes the cursor", () => {
-	needsConsumers();
-	root.clear();
-	const message = assistant("\`\`\`sh\necho hi\n\`\`\`\n");
-	root.addChild(message);
-	assert.equal(replyBlocks(message).length, 1, "pi draws the whole reply as one block");
-	cursorOn(message);
-	const cell = cursorCell(message);
-	assert.notEqual(cell, message, "the reply is not the cursor's cell");
-	assert.equal(cells.cellTypeOf(cell)?.kind, "code", "the block inside it is");
-	assert.equal(cursorAt(message), cell, "the cursor cell is the same innermost block");
-});
 
 test("the pointer and the cursor resolve their cells independently", () => {
 	root.clear();
@@ -1000,192 +911,6 @@ test("enter toggles the cursor cell; inside a cell it toggles the row, and shift
 	assert.equal(layer?.bindings?.["session.message:normal"].Z, "cell.toggleWhole", "the fallback for a terminal without the kitty keyboard protocol");
 	assert.equal(layer?.bindings?.["session:normal"].o, undefined, "the plain key is untouched: ctrl+o still expands every cell");
 	disposeDefaults();
-});
-
-// A key path through the real host: a reply with a table and a code block, the cursor on the
-// table, the caret moved down into the code block, and `.` pressed there.
-await checkAsync("`.` in a message opens the cell under the caret, anchored at that cell", async () => {
-	needsConsumers();
-	const savedDir = process.env.PI_CODING_AGENT_DIR;
-	process.env.PI_CODING_AGENT_DIR = mkdtempSync(join(tmpdir(), "neo-pi-actions-"));
-	try {
-		const terminal = { columns: WIDTH, rows: 24, write() {}, start() {}, stop() {}, hideCursor() {}, showCursor() {} };
-		const view = new tui.TuiAltScreen(terminal, false, undefined, { scrollToEndIndicator: () => " v " });
-		view.altScreenActive = true;
-		const chat = new tui.Container();
-		const doc = new tui.Container();
-		doc.addChild(chat);
-		const transcript = new tui.ScrollView(doc, { primary: true, follow: "end" });
-		const editor = new agent.CustomEditor(view, { borderColor: (s) => s, selectList: {} }, { matches: () => false });
-		const layoutRoot = new tui.VStack([
-			{ component: transcript, basis: 0, grow: 1, shrink: 1, minSize: 1 },
-			{ component: editor, basis: "auto", grow: 0, shrink: 1, minSize: 1 },
-		]);
-		view.setLayoutRoot(layoutRoot);
-		view.setFocus(editor);
-		const { createInteractiveTuiReference } = await import(`${PI}/@earendil-works/pi-coding-agent/dist/modes/interactive/tui-renderer.js`);
-		const tuiProxy = createInteractiveTuiReference(() => view);
-		let listener;
-		const ctx = {
-			mode: "tui",
-			hasUI: true,
-			cwd: process.cwd(),
-			isProjectTrusted: () => true,
-			ui: {
-				...ui,
-				setStatus() {},
-				setWidget: (_key, value) => typeof value === "function" && value(tuiProxy, {}),
-				editor: async () => {},
-				onTerminalInput: (fn) => {
-					listener = fn;
-					return () => (listener = undefined);
-				},
-			},
-		};
-		const bootHandlers = new Map();
-		const factory = await loadExtension("src/extension/index.ts");
-		factory({
-			on: (name, fn) => {
-				bootHandlers.set(name, [...(bootHandlers.get(name) ?? []), fn]);
-				return () => {};
-			},
-			registerCommand() {},
-			registerEntryRenderer() {},
-			appendEntry() {},
-		});
-		for (const handler of bootHandlers.get("session_start") ?? []) await handler({}, ctx);
-		const api = await jiti.import(new URL("../src/api/index.ts", import.meta.url).pathname);
-		const modes = api.getModes();
-		const frame = () => {
-			view.doRender();
-			return view.previousScreen;
-		};
-		const press = (data) => {
-			const result = listener(data);
-			frame();
-			return result;
-		};
-
-		const md = "Intro.\n\n| a | b |\n| --- | --- |\n| one | two |\n\n```js\nconst v0 = 0;\nconst v1 = 1;\n```";
-		const message = assistant(md);
-		chat.addChild(message);
-		view.requestRender(true);
-		frame();
-		const blocks = replyBlocks(message);
-		const table = blocks.find((block) => block.constructor.name === "TableBlock");
-		const code = blocks.find((block) => block.constructor.name === "CodeBlock");
-		assert.ok(table && code, "the reply holds a table block and a code block");
-
-		const ran = [];
-		const releasePick = cells.registerCellAction("code", "pickTest", () => ({
-			label: "test",
-			run: async () => (ran.push("test"), "Tested!"),
-		}));
-		modes.setPath([table], "session");
-		press("l");
-		assert.equal(modes.current().context, "session.message", "l enters the message");
-		press("\x1b[F");
-		actionsState.closeMenu?.();
-		notes.length = 0;
-		const previousWin = api.getCurrentWin();
-		press(".");
-		assert.equal(openMenuCount(), 1, "`.` opens one menu");
-		const win = menuWin();
-		assert.equal(api.getCurrentWin(), win, "the menu float is current");
-		assert.equal(modes.current().context, "menu.cell", "the menu context is current");
-		assert.equal(view.getFocusedComponent(), win.view, "pi-tui's focus is on the menu's overlay");
-		const pos = menuEntry().config.layout(WIDTH, 24);
-		assert.ok(pos, "the menu is placed");
-		const [tabs, underline] = win.buf.component.render(pos.width).map(stripTerminalSequences);
-		assert.match(underline, /─ code cell ─/, "the menu belongs to the code block under the caret");
-		assert.match(tabs, /copy/);
-		assert.match(tabs, /test/);
-		assert.doesNotMatch(tabs, /markdown/, "the table's actions are not shown");
-		const { layoutRootOf, locate } = await jiti.import(new URL("../src/host/locate.ts", import.meta.url).pathname);
-		const at = locate(layoutRootOf(view), code);
-		assert.ok(at, "the code block is laid out");
-		assert.equal(pos.row, at.rect.y + contentRow(code) + 1, "anchored at the code block's first content row");
-		assert.equal(windowApi.rectOf(win)?.height, 2, "the menu float drew two rows");
-
-		// The menu's keys route through the menu.cell context.
-		const activeChip = () => {
-			const width = menuEntry().config.layout(WIDTH, 24).width;
-			const raw = win.buf.component.render(width)[0];
-			const atActive = raw.indexOf(ACTIVE);
-			return stripTerminalSequences(raw.slice(atActive)).trim().split(/\s+/)[0];
-		};
-		assert.equal(activeChip(), "test", "the first action starts selected");
-		press("j");
-		assert.equal(activeChip(), "copy", "j moves to the next action");
-		press("k");
-		assert.equal(activeChip(), "test", "k moves back");
-		press("\x1b[C");
-		assert.equal(activeChip(), "copy", "right moves to the next action");
-		press("\x1b[D");
-		assert.equal(activeChip(), "test", "left moves back");
-		press("\x1b[B");
-		assert.equal(activeChip(), "copy", "down moves to the next action");
-		press("\x1b[A");
-		assert.equal(activeChip(), "test", "up moves back");
-		press("\t");
-		assert.equal(activeChip(), "copy", "tab moves to the next action");
-		press("\t");
-		assert.equal(activeChip(), "test", "tab wraps at the end");
-		press("\r");
-		await settle();
-		await settle();
-		assert.deepEqual(ran, ["test"], "enter runs the selected action");
-		assert.equal(openMenuCount(), 0, "the menu float closed");
-		assert.equal(api.getCurrentWin(), previousWin, "closing the menu returns to the previous window");
-
-		// Out of the message by another path than `h`: the prompt, then back to the session. `.`
-		// then follows the session cursor, not a caret left behind.
-		modes.setPath([table], "session");
-		press("i");
-		assert.equal(modes.current().context, "input", "i hands the prompt over");
-		press("\x1b");
-		modes.focus("session", "normal");
-		modes.setPath([table], "session");
-		frame();
-		assert.equal(modes.current().context, "session", "back in the session");
-		press(".");
-		assert.equal(openMenuCount(), 1, "`.` opens one menu in the session");
-		const sessionWin = menuWin();
-		const sessionPos = menuEntry().config.layout(WIDTH, 24);
-		assert.ok(sessionPos, "the session menu is placed");
-		const [, sessionUnderline] = sessionWin.buf.component.render(sessionPos.width).map(stripTerminalSequences);
-		assert.doesNotMatch(sessionUnderline, /─ code cell ─/, "a caret left in the message chose the cell");
-		press("\x1b");
-		await settle();
-		await settle();
-		assert.equal(actionsState.closeMenu, undefined, "escape closed the menu");
-		assert.equal(openMenuCount(), 0, "the menu float closed");
-		assert.deepEqual(ran, ["test"], "escape ran no action");
-		press(".");
-		assert.equal(openMenuCount(), 1, "`.` opens the menu again");
-		press("q");
-		await settle();
-		await settle();
-		assert.equal(actionsState.closeMenu, undefined, "q closed the menu");
-		assert.equal(openMenuCount(), 0, "the menu float closed");
-		assert.deepEqual(ran, ["test"], "q ran no action");
-		press(".");
-		assert.equal(openMenuCount(), 1, "`.` opens the menu again");
-		press("\x17");
-		press("c");
-		await settle();
-		await settle();
-		assert.equal(actionsState.closeMenu, undefined, "ctrl+w c closed the menu");
-		assert.equal(openMenuCount(), 0, "the menu float closed");
-		assert.equal(api.getCurrentWin(), previousWin, "ctrl+w c restored the previous window");
-		assert.deepEqual(ran, ["test"], "ctrl+w c ran no action");
-		releasePick();
-
-		for (const handler of bootHandlers.get("session_shutdown") ?? []) await handler({ reason: "quit" }, ctx);
-	} finally {
-		if (savedDir === undefined) delete process.env.PI_CODING_AGENT_DIR;
-		else process.env.PI_CODING_AGENT_DIR = savedDir;
-	}
 });
 
 finish("neo-pi actions");

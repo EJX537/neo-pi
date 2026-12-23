@@ -9,12 +9,10 @@
  *
  * The tree is laid out by pi's own layout engine, so a window's size is read from the painted
  * frame: a buffer draws one character per column, and its count is the window's width.
- *
- * Run: node tests/test-neo-pi-windows.mjs
  */
 
 import assert from "node:assert/strict";
-import {  mkdtempSync } from "node:fs";
+import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { createReporter, jiti, loadExtension, PI, TUI_ENTRY } from "./harness.mjs";
 
@@ -1321,7 +1319,7 @@ test("a prompt hold hides the prompt's rows in the session and input contexts, a
 	assert.ok(screen().includes("status line"), "the status line is not drawn before the hold");
 	assert.ok(screen().includes("footer line"), "the footer line is not drawn before the hold");
 
-	const release = mountApi.holdPrompt("inline-editor");
+	const release = mountApi.holdPrompt("my-editor");
 	frame();
 	assert.ok(!screen().includes("prompt"), "the prompt still draws while held in the session context");
 	assert.equal(heightOf(promptWin), 0, "the prompt window kept rows in the session context");
@@ -1677,7 +1675,7 @@ test("an empty status or footer takes no row, and a filled one takes the rows it
 test("a mount with pi's editor held back still splits the dock at the prompt's entry", () => {
 	tui.setLayoutRoot(undefined);
 	delete globalThis[STATE_KEY];
-	// pi paints its first frame before an extension fills the editor slot: neo-pi-inline-editor holds the
+	// pi paints its first frame before an extension fills the editor slot, and one can hold the
 	// stock editor back until session_start. pi's editor container names the prompt's entry while
 	// the slot is empty.
 	editorSlot.clear();

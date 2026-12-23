@@ -10,14 +10,12 @@
  *    table's anchor cell again for every row. Rows are resolved once per frame's content now.
  * 4. A copy trimmed every blank line at the edges of what it joined, so a code block whose first or
  *    last source line is empty lost that line. Only a blank line a chrome row put at the edge goes.
- *
- * Run: node tests/test-neo-pi-copy-review.mjs
  */
 import assert from "node:assert/strict";
-import {  mkdtempSync } from "node:fs";
+import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { childRowsOf, consumer, CONSUMERS, createReporter, jiti, loadExtension, needsConsumers, PI, src, TUI_ENTRY } from "./harness.mjs";
+import { createReporter, jiti, PI, src, TUI_ENTRY } from "./harness.mjs";
 
 const piTui = await import(TUI_ENTRY);
 const agent = await import(PI + "/@earendil-works/pi-coding-agent/dist/index.js");
@@ -38,14 +36,6 @@ const { installBlocks, installBlockCells } = await load("src/blocks/index.ts");
 installBlocks();
 installBlockCells();
 const { cellText } = await load("src/copy/selection.ts");
-/** Draw code fences the way the app does: neo-pi-code-cell registers as the code renderer. */
-const cellHandlers = new Map();
-const CodeBlock = CONSUMERS === undefined ? undefined : (await jiti.import(consumer("neo-pi-code-cell/code-block.ts"))).CodeBlock;
-if (CONSUMERS !== undefined) {
-	const codeCells = await loadExtension(consumer("neo-pi-code-cell/index.ts"));
-	codeCells({ on: (name, fn) => cellHandlers.set(name, fn), registerCommand() {}, registerEntryRenderer() {} });
-	cellHandlers.get("session_start")({}, { hasUI: true, ui: { theme, setStatus() {}, setWidget() {}, notify() {}, custom: async () => undefined } });
-}
 /** The table layer's state, as the module copy the pipeline reads keeps it. */
 const tableState = () => globalThis[Symbol.for("neo-pi/copy-table-state")];
 
@@ -259,36 +249,5 @@ await checkAsync("a table cell reads its anchor's cell once, not once per row", 
 
 /** A code fence, as an assistant message's text carries it. */
 const FENCE = "```";
-
-/**
- * What a copy of the whole assistant message takes for a fence holding `code`. The message draws a
- * spacer row above the block, so the copy joins a drawn row to the block's own text.
- */
-function fenceCopy(code) {
-	const { tui, chat, frame } = boot({ columns: 60, rows: 20 });
-	chat.addChild(assistant(FENCE + "ts\n" + code + "\n" + FENCE));
-	tui.requestRender(true);
-	frame();
-	const part = childRowsOf(chat.childLines)[0];
-	return cellText(tui, { top: 0, height: part.length });
-}
-
-/** What a copy takes from a block drawn alone, with a spacer row after it when `spacer` is set. */
-function blockCopy(code, spacer = false) {
-	const { tui, chat, frame } = boot({ columns: 60, rows: 20 });
-	chat.addChild(new CodeBlock({ code, lang: "ts", fields: { text: "", paddingX: 1, paddingY: 0, theme: agent.getMarkdownTheme(), options: {} } }));
-	if (spacer) chat.addChild(new piTui.Spacer(1));
-	tui.requestRender(true);
-	frame();
-	return cellText(tui, { top: 0, height: childRowsOf(chat.childLines).reduce((sum, part) => sum + part.length, 0) });
-}
-
-await checkAsync("a code block whose first or last source line is empty keeps that line", () => {
-	needsConsumers();
-	assert.equal(fenceCopy("\nconst a = 1;\nconst b = 2;"), "\nconst a = 1;\nconst b = 2;", "the empty first line stays after the message's spacer");
-	assert.equal(fenceCopy("const a = 1;\nconst b = 2;\n"), "const a = 1;\nconst b = 2;\n", "the empty last line stays");
-	assert.equal(fenceCopy("const a = 1;\n\nconst b = 2;"), "const a = 1;\n\nconst b = 2;", "a blank line inside the code stays");
-	assert.equal(blockCopy("const a = 1;\nconst b = 2;\n", true), "const a = 1;\nconst b = 2;\n", "a spacer row after the block goes, its empty last line stays");
-});
 
 finish("neo-pi copy review");

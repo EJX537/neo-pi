@@ -1,9 +1,9 @@
 /** neo-pi host + defaults: contexts at pi's editor, leader, escape, swallowing, overlays, neo-pi.json. */
 import assert from "node:assert/strict";
-import {  mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { consumer, createReporter, jiti, loadExtension, needsConsumers } from "./harness.mjs";
+import { createReporter, jiti, loadExtension } from "./harness.mjs";
 
 // neo-pi.json is read from pi's agent dir; point it at a scratch one.
 const agentDir = mkdtempSync(join(tmpdir(), "neo-pi-test-"));
@@ -115,7 +115,7 @@ test("starts in session:normal with no problems", () => {
 	assert.deepEqual(calls.filter((c) => c.startsWith("notify")), []);
 });
 
-// j/k, gg/GG move the cell cursor; this fake TUI has no transcript, so test-neo-pi-focus.mjs
+// j/k, gg/GG move the cell cursor; this fake TUI has no transcript, so focus.mjs
 // covers them. Here: the scroll keys, and that the sequences are consumed.
 test("ctrl+e/ctrl+y scroll; gg and GG are sequences; a single G does nothing", () => {
 	assert.ok(consumed(press("\x05")));
@@ -258,7 +258,7 @@ test("a layer on showTreeSelector replaces pi's tree picker, and next opens it",
 	};
 	const open = (id) => agent.InteractiveMode.prototype.showTreeSelector.call(mode, id);
 	const off = patchApi.patch(patchApi.showTreeSelector, {
-		owner: "session-tree",
+		owner: "my-tree",
 		around(next, initialSelectedId) {
 			if (initialSelectedId === "fallback") return next(initialSelectedId);
 			shown.push(`own picker ${initialSelectedId}`);
@@ -293,7 +293,7 @@ test("a layer on showSessionSelector replaces pi's session picker, and next open
 	const open = () => agent.InteractiveMode.prototype.showSessionSelector.call(mode);
 	let replace = true;
 	const off = patchApi.patch(patchApi.showSessionSelector, {
-		owner: "session-resume",
+		owner: "my-sessions",
 		around(next) {
 			if (replace) return;
 			return next();
@@ -341,7 +341,7 @@ test("a child context of tree resolves a key bound on tree, and passes the rest 
 	const off = [
 		api.registerContext({ id: "tree.node", parent: "tree", modes: { picker: true }, defaultMode: "picker" }),
 		api.registerCommand("tree.fold", { description: "Fold", run: () => seen.push("fold") }),
-		api.setLayer({ source: "session-tree", priority: api.EXTENSION_PRIORITY, bindings: { "tree:picker": { z: "tree.fold" } } }),
+		api.setLayer({ source: "my-tree", priority: api.EXTENSION_PRIORITY, bindings: { "tree:picker": { z: "tree.fold" } } }),
 	];
 	tui.focused = picker;
 	api.getModes().focus("tree.node");
@@ -488,41 +488,6 @@ await checkAsync("an extension that draws the mode claims the indicator, and neo
 	assert.equal(statuses.get("neo-pi"), "NORMAL · session");
 });
 
-await checkAsync("neo-pi-statusline claims the indicator while its footer is mounted", async () => {
-	needsConsumers();
-	// What the status line draws is neo-pi-statusline's business (test-statusline.mjs).
-	// Here: the claim takes the mode off pi's status line, and shutdown gives it back.
-	const factory = await loadExtension(consumer("neo-pi-statusline/index.ts"));
-	const handlers = new Map();
-	factory({ on: (event, handler) => handlers.set(event, handler), getThinkingLevel: () => "off" });
-	const footerData = {
-		getGitBranch: () => undefined,
-		getExtensionStatuses: () => new Map(),
-		getAvailableProviderCount: () => 0,
-		onBranchChange: () => () => {},
-	};
-	const lineCtx = {
-		...ctx,
-		mode: "tui",
-		cwd: tmpdir(),
-		model: undefined,
-		sessionManager: { getEntries: () => [] },
-		getContextUsage: () => undefined,
-		ui: { ...ctx.ui, setFooter(f) { this._footer = f; } },
-	};
-	handlers.get("session_start")({ type: "session_start" }, lineCtx);
-	try {
-		lineCtx.ui._footer({ requestRender() {} }, ctx.ui.theme, footerData);
-		assert.ok(!statuses.has("neo-pi"), "mounting the status line moves the indicator off pi's status line at once");
-		press("i");
-		assert.ok(!statuses.has("neo-pi"), "a mode change keeps it off");
-	} finally {
-		handlers.get("session_shutdown")();
-		for (let i = 0; i < 3 && at().context !== "session"; i++) press("\x1b");
-	}
-	assert.equal(statuses.get("neo-pi"), "NORMAL · session", "shutdown moves it back to the status line");
-});
-
 await checkAsync("a subscriber sees state changes and survives a host restart", async () => {
 	const seen = [];
 	const off = api.subscribe((s) => seen.push(s ? `${s.modeLabel}@${s.position.context}` : "none"));
@@ -590,7 +555,7 @@ await checkAsync("neo-pi starts alone, from a tree that holds no other extension
 	const root = mkdtempSync(join(tmpdir(), "neo-pi-alone-"));
 	const extensions = join(root, "extensions");
 	mkdirSync(extensions);
-	// neo-pi alone: no neo-pi-statusline, no dynamic-bash-cell, no shared packages beside it.
+	// neo-pi alone: no other extension and no shared packages beside it.
 	const source = new URL("..", import.meta.url).pathname;
 	// The sources and the manifest: not this checkout's dependencies, tests or history.
 	const copy = (to) => {

@@ -409,13 +409,9 @@ The shapes, the layer order on shared targets and the list of users are in
 | `npm test` | every suite under `tests/`, one process each; `node scripts/test.mjs windows keys` runs the suites named |
 | `npm run check:patches` | every target in `src/patch/targets.ts` still resolves on this pi, except one whose `since` names a later pi |
 
-The suites load neo-pi through jiti with pi's own alias map, from `tests/harness.mjs`. Two
-variables change what they run against:
-
-- `PI_NODE_MODULES=/path/to/node_modules` runs them against another pi build, such as a managed
-  install under `~/.pi/agent/install/releases/<version>/node_modules`.
-- `NEO_PI_CONSUMERS=/path/to/extensions` names a directory of extensions built on neo-pi. The
-  checks that draw one of them run only then. Without it, they report as skipped.
+The suites load neo-pi through jiti with pi's own alias map, from `tests/harness.mjs`.
+`PI_NODE_MODULES=/path/to/node_modules` runs them against another pi build, such as a managed
+install under `~/.pi/agent/install/releases/<version>/node_modules`.
 
 | Suite | Area |
 | --- | --- |
@@ -428,8 +424,8 @@ variables change what they run against:
 | `user-cell` | the user-cell renderer, and pi's own drawing with none |
 | `display` | the readable tool title and the `Thinking:` label |
 | `focus` | focus: cell navigation, scrolling to focus, the tint, focus providers |
-| `copy`, `copy-review`, `copy-diff`, `copy-speed` | the copy pipeline under pi's fullscreen selection, a diff cell's copy, copy cost |
-| `padding`, `select-keep`, `cell-caret` | padding stays out of a copy; a selection survives a resize; where the caret starts |
+| `copy`, `copy-review` | the copy pipeline under pi's fullscreen selection |
+| `select-keep` | a selection survives a resize and streamed output; a table's cells select as a block |
 | `resize` | the first frame at a new width, a drag, and what settles the cells off screen |
 | `yank` | `y` in each context, and the flash that names what it took |
 | `render` | the host against a renderer pi builds later, and a session that starts in regular mode |

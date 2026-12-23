@@ -9,14 +9,12 @@
  *   its slot.
  * - a pointer move over a cell renders nothing, and a right-click opens the cell menu.
  * - leaving visual mode lands on a mode that is on, after a reload switched normal off.
- *
- * Run: node tests/test-neo-pi-keys-review.mjs
  */
 import assert from "node:assert/strict";
-import {  mkdtempSync } from "node:fs";
+import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { consumer, CONSUMERS, createReporter, jiti, loadExtension, needsConsumers, PI, TUI_ENTRY } from "./harness.mjs";
+import { createReporter, jiti, loadExtension, PI, TUI_ENTRY } from "./harness.mjs";
 
 const piTui = await import(TUI_ENTRY);
 const agent = await import(PI + "/@earendil-works/pi-coding-agent/dist/index.js");
@@ -32,7 +30,7 @@ const { state: liveState } = await jiti.import(new URL("../src/live/state.ts", i
 const { state: actionState } = await jiti.import(new URL("../src/actions/state.ts", import.meta.url).pathname);
 const { checkAsync, finish } = createReporter();
 
-/** A fullscreen pi with neo-pi and neo-pi-code-cell loaded, a transcript to fill, and its keys. */
+/** A fullscreen pi with neo-pi loaded, a transcript to fill, and its keys. */
 async function boot({ columns = 60, rows = 24 } = {}) {
 	const terminal = { columns, rows, write() {}, start() {}, stop() {}, hideCursor() {}, showCursor() {} };
 	const tui = new piTui.TuiAltScreen(terminal, false, undefined, { scrollToEndIndicator: () => " v " });
@@ -73,12 +71,6 @@ async function boot({ columns = 60, rows = 24 } = {}) {
 			},
 		},
 	};
-	const cellHandlers = new Map();
-	if (CONSUMERS !== undefined) {
-		const cellFactory = await loadExtension(consumer("neo-pi-code-cell/index.ts"));
-		cellFactory({ on: (name, fn) => cellHandlers.set(name, fn), registerCommand() {} });
-		cellHandlers.get("session_start")({}, ctx);
-	}
 	const handlers = new Map();
 	const factory = await loadExtension("src/extension/index.ts");
 	factory({ on: (name, fn) => handlers.set(name, fn), registerCommand() {}, registerEntryRenderer() {}, appendEntry() {} });
@@ -121,24 +113,6 @@ const reply = (text) =>
 const fence = "\u0060".repeat(3) + "js\n" + Array.from({ length: 30 }, (_, i) => "const v" + i + " = " + i + ";").join("\n") + "\n" + "\u0060".repeat(3);
 
 // ── the caret's enter, and the message it lives in ───────────────────────────
-
-await checkAsync("enter inside a one-fence reply folds the fence, as shift+enter does", async () => {
-	needsConsumers();
-	const { chat, tui, modes, press, plain, notes, frame } = await boot();
-	const message = reply(fence);
-	chat.addChild(message);
-	tui.requestRender(true);
-	frame();
-	modes.setPath([message], "session");
-	press("\x1b");
-	press("l");
-	assert.equal(modes.current().context, "session.message", "the caret entered the reply");
-	notes.length = 0;
-	const before = plain().join("\n");
-	press("\r");
-	assert.deepEqual(notes, [], "enter found the fence's toggle");
-	assert.notEqual(plain().join("\n"), before, "the fence folded");
-});
 
 await checkAsync("a caret whose message leaves the transcript leaves for the session", async () => {
 	const { chat, tui, modes, press, frame, notes } = await boot();

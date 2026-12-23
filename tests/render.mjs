@@ -8,7 +8,7 @@
  * on the same component tree, with a new renderer and the same extension-facing proxy.
  */
 import assert from "node:assert/strict";
-import {  mkdtempSync } from "node:fs";
+import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { createReporter, jiti, loadExtension, PI, TUI_ENTRY } from "./harness.mjs";
 

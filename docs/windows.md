@@ -714,8 +714,9 @@ drawPreview(entries, width, {
   pi's own `renderSessionEntries`.
 - A tool call is drawn by the definition pi resolves for it, so a cell an extension
   draws matches the log.
-- Three renderers attach to the live session while they draw (`agent`, `resolve_subagent`,
-  `workflow`), so `NEEDS_LOG` in `src/preview/entry.ts` draws those with pi's plain cell.
+- A renderer that attaches to the live session while it draws, such as one that starts a timer, must
+  not run in a preview. Register its tool with `registerTool(name, { preview: "plain" })`, and the
+  preview draws pi's plain cell for it.
 - Every cell and custom message is drawn with `still()`, so no live slot is left behind and a
   renderer's one-shot state is rolled back (`src/preview/still.ts`).
 - A range is the entry's content, not the blank rows at its edges, and the drawing starts at its

@@ -2,7 +2,7 @@
  * Unit checks for neo-pi/src/patch: layer order, reload replacement, disposal and the
  * error policy, against plain objects rather than pi classes.
  *
- * Run: node tests/test-pi-patch.mjs
+ * Run: node tests/patch.mjs
  */
 
 import assert from "node:assert/strict";

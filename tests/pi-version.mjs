@@ -1,11 +1,9 @@
 /**
  * neo-pi warns once when pi is outside `piVersions` in its package.json, and the range holds the
  * pi this suite runs against.
- *
- * Run: node tests/test-neo-pi-pi-version.mjs
  */
 import assert from "node:assert/strict";
-import {  mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createReporter, jiti, PI, src } from "./harness.mjs";

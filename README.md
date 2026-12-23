@@ -91,8 +91,7 @@ npm run check
 npm test
 ```
 
-`NEO_PI_CONSUMERS=/path/to/extensions npm test` also runs the checks that draw neo-pi's
-consumers. See "Working on neo-pi" in [`docs/architecture.md`](docs/architecture.md).
+See "Working on neo-pi" in [`docs/architecture.md`](docs/architecture.md).
 
 ## Docs
 

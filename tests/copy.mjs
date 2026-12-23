@@ -9,10 +9,10 @@
  * with a stand-in screen for pi's fullscreen selection.
  */
 import assert from "node:assert/strict";
-import {  mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { consumer, CONSUMERS, createReporter, jiti, loadExtension, needsConsumers, PI, TUI_ENTRY } from "./harness.mjs";
+import { createReporter, jiti, loadExtension, PI, TUI_ENTRY } from "./harness.mjs";
 
 const piTui = await import(TUI_ENTRY);
 const agent = await import(`${PI}/@earendil-works/pi-coding-agent/dist/index.js`);
@@ -30,7 +30,7 @@ clipboard.write = async (text) => void copies.push(text);
 const lastCopy = () => copies.at(-1);
 const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
 
-/** The copy protocol and text model, shared with neo-pi-code-cell's blocks and neo-pi's tables. */
+/** The copy protocol and text model, shared with an extension's blocks and neo-pi's tables. */
 const piCopy = await jiti.import(new URL("../src/copy/protocol/index.ts", import.meta.url).pathname);
 /** The copy layer on its own, for the tests that read it without keys. */
 const { installCopy } = await jiti.import(new URL("../src/copy/index.ts", import.meta.url).pathname);
@@ -40,7 +40,7 @@ const { installBlocks, markdownFields } = await jiti.import(new URL("../src/bloc
 /** The block layer watches the session for the UI it reports a failure to; these checks have none. */
 installBlocks();
 
-/** A fullscreen pi with neo-pi-code-cell and neo-pi loaded, and a transcript to fill. */
+/** A fullscreen pi with neo-pi loaded, and a transcript to fill. */
 async function boot({ columns = 40, rows = 16 } = {}) {
 	const terminal = {
 		columns,
@@ -91,12 +91,6 @@ async function boot({ columns = 40, rows = 16 } = {}) {
 			},
 		},
 	};
-	const cellHandlers = new Map();
-	if (CONSUMERS !== undefined) {
-		const cellFactory = await loadExtension(consumer("neo-pi-code-cell/index.ts"));
-		cellFactory({ on: (name, fn) => cellHandlers.set(name, fn), registerCommand() {}, registerEntryRenderer() {} });
-		cellHandlers.get("session_start")({}, ctx);
-	}
 	const handlers = new Map();
 	const factory = await loadExtension("src/extension/index.ts");
 	factory({ on: (name, fn) => handlers.set(name, fn), registerCommand() {}, registerEntryRenderer() {}, appendEntry() {} });
@@ -122,26 +116,6 @@ const marked = (frame) => frame.flatMap((line, row) => (/\x1b\[7m/.test(line) ? 
 const at = (point) => (point ? { row: point.row, col: point.col } : point);
 
 // ── the caret and `y` in a message ────────────────────────────────────────────
-
-await checkAsync("V1 y in a message copies the highlighted text, code indentation kept", async () => {
-	needsConsumers();
-	const { chat, modes, press, tui, frame } = await boot({ rows: 24 });
-	chat.addChild(
-		assistant([
-			{ type: "text", text: "here is code:" },
-			{ type: "text", text: "```ts\ndef alpha():\n    return beta\n    return gamma\n```" },
-		]),
-	);
-	tui.requestRender(true);
-	frame();
-	modes.setPath([modes.focusables().find((cell) => cell.constructor.name === "CodeBlock")], "session");
-	for (const key of ["l", "g", "g", "v", "G", "G"]) press(key);
-	const highlighted = tui.getActiveSelectionText();
-	press("y");
-	await settle();
-	assert.equal(lastCopy(), highlighted, "the copy and the highlight are the same text");
-	assert.match(lastCopy(), /\n    return beta/, "the code keeps its indentation");
-});
 
 await checkAsync("V2 removing the caret's message clears the highlight and leaves for the session", async () => {
 	const { chat, modes, press, tui, frame } = await boot({ rows: 24 });
@@ -343,25 +317,6 @@ await checkAsync("V10 h and l step one character over double-width text", async 
 	assert.equal(tui.getActiveSelectionText(), "表");
 });
 
-await checkAsync("probe11: V and y on a code block copy its code, not its chrome", async () => {
-	needsConsumers();
-	const { chat, modes, press, tui, frame } = await boot({ rows: 24 });
-	chat.addChild(
-		assistant([
-			{ type: "text", text: "intro line" },
-			{ type: "text", text: "```ts\ndef alpha():\n    return beta\n```" },
-		]),
-	);
-	tui.requestRender(true);
-	frame();
-	const block = modes.focusables().find((cell) => cell.constructor.name === "CodeBlock");
-	modes.setPath([block], "session");
-	press("V");
-	press("y");
-	await settle();
-	assert.equal(lastCopy(), "def alpha():\n    return beta", `the code alone: ${JSON.stringify(lastCopy())}`);
-});
-
 // ── tables inside a message ──────────────────────────────────────────────────
 
 /** The text the highlight shows over columns `columns` of a content row, as pi cuts it. */
@@ -511,86 +466,6 @@ await checkAsync("a component that declares its own rows copies source text, and
 	assert.equal(screen.select({ row: 0, col: 0 }, { row: 0, col: 5 }), "plain", "rows without a source copy as drawn");
 });
 
-await checkAsync("code, Markdown and table blocks copy source text through the selection", async () => {
-	needsConsumers();
-	const { CodeBlock } = await jiti.import(consumer("neo-pi-code-cell/code-block.ts"));
-	const { TableBlock } = await jiti.import(new URL("../src/blocks/table.ts", import.meta.url).pathname);
-	const { splitFences } = await jiti.import(new URL("../src/blocks/fences.ts", import.meta.url).pathname);
-	const mdTheme = (await import(`${PI}/@earendil-works/pi-coding-agent/dist/modes/interactive/theme/theme.js`)).getMarkdownTheme();
-	const settingsDir = mkdtempSync(join(tmpdir(), "neo-pi-copy-mode-"));
-	const previous = process.cwd();
-	mkdirSync(join(settingsDir, ".pi"));
-	const setMode = (mode) => writeFileSync(join(settingsDir, ".pi", "settings.json"), JSON.stringify({ neoPi: { copyMarkdown: mode } }));
-	// A session names its project at session_start; this test is the session here.
-	const { setCopyCwd: nameProject } = await jiti.import(new URL("../src/copy/settings.ts", import.meta.url).pathname);
-	nameProject(settingsDir);
-	process.chdir(settingsDir);
-	try {
-		setMode("rendered");
-
-		const fields = markdownFields(new piTui.Markdown("", 1, 0, mdTheme));
-		const code = new CodeBlock({ code: "", lang: "", fields });
-		code.update({ code: "if (x) {\n\treturn alpha + beta + gamma + delta;\n}", lang: "ts", fields });
-		const codeView = drawn(code, 30);
-		assert.ok(codeView.plain.length > 4, `the long line wraps: ${JSON.stringify(codeView.plain)}`);
-		const whole = codeView.select({ row: 1, col: 0 }, { row: codeView.plain.length - 1, col: 29 });
-		assert.equal(whole, "if (x) {\n\treturn alpha + beta + gamma + delta;\n}", JSON.stringify(whole));
-
-		// Only the code highlights: not the language rule, not the line numbers or the bar.
-		const bounds = codeView.screen.getSelectionBounds();
-		const header = codeView.screen.getSelectionColumns(codeView.lines[0], 0, bounds);
-		assert.ok(header.end <= header.start, `the language row selects nothing: ${JSON.stringify(header)}`);
-		const codeCol = piTui.stripTerminalSequences(codeView.lines[1]).indexOf("if");
-		assert.equal(codeView.screen.getSelectionColumns(codeView.lines[1], 1, bounds).start, codeCol, "a code row starts after the gutter");
-		const wrapped = piTui.stripTerminalSequences(codeView.lines[3]);
-		assert.ok(codeView.screen.getSelectionColumns(codeView.lines[3], 3, bounds).start >= wrapped.indexOf("│") + 1, "a wrapped row skips the gutter too");
-		assert.ok(!/typescript|ts ─|^\s*\d+ │/m.test(whole), `no chrome in the copy: ${JSON.stringify(whole)}`);
-
-		const prose = new piTui.Markdown("A paragraph with **bold words** that wraps across several rows here.\n\n- first item that also wraps around\n- second", 1, 0, mdTheme);
-		const p1 = drawn(prose, 24);
-		assert.ok(p1.plain.length >= 6, JSON.stringify(p1.plain));
-		const all = p1.select({ row: 0, col: 0 }, { row: p1.plain.length - 1, col: 23 });
-		assert.equal(all, "A paragraph with bold words that wraps across several rows here.\n\n- first item that also wraps around\n- second", JSON.stringify(all));
-
-		setMode("source");
-		const raw = p1.select({ row: 0, col: 0 }, { row: p1.plain.length - 1, col: 23 });
-		assert.equal(raw, "A paragraph with **bold words** that wraps across several rows here.\n\n- first item that also wraps around\n- second", JSON.stringify(raw));
-		const boldRow = p1.plain.findIndex((line) => line.includes("bold"));
-		const boldCol = p1.plain[boldRow].indexOf("bold");
-		assert.equal(p1.select({ row: boldRow, col: boldCol }, { row: boldRow, col: boldCol + 4 }), "**bold", "a word boundary takes the syntax around it");
-
-		const quote = new piTui.Markdown("> quoted text long enough to wrap twice here\n> second\n\n1. one [link](https://x.y/z) item", 1, 0, mdTheme);
-		const q = drawn(quote, 24);
-		const quoteAll = (row) => q.select({ row: 0, col: 0 }, { row, col: 23 });
-		assert.equal(quoteAll(q.plain.length - 1), "> quoted text long enough to wrap twice here\n> second\n\n1. one [link](https://x.y/z) item");
-		setMode("rendered");
-		assert.equal(quoteAll(q.plain.length - 1), "quoted text long enough to wrap twice here\nsecond\n\n1. one link item");
-
-		// Tokens that draw lines the raw text doesn't have copy as rendered in source mode, never misaligned.
-		setMode("source");
-		const nested = new piTui.Markdown("> outer\n> > inner text here\n> back", 1, 0, mdTheme);
-		const n = drawn(nested, 30);
-		assert.equal(n.select({ row: 0, col: 0 }, { row: 3, col: 29 }), "outer\n\ninner text here\nback");
-		assert.equal(n.select({ row: 2, col: 0 }, { row: 2, col: 29 }), "inner text here", "a row copies its own text");
-		const boxed = new piTui.Markdown("| name | value |\n|---|---|\n| alpha | beta |", 1, 0, mdTheme);
-		const b = drawn(boxed, 36);
-		const bRows = b.select({ row: 0, col: 0 }, { row: 99, col: 0 }).split("\n").filter(Boolean);
-		assert.equal(b.select({ row: 0, col: 0 }, { row: 4, col: 35 }), bRows.map((line) => line.trim()).join("\n"), "an inline table copies as drawn");
-		setMode("rendered");
-
-		const table = new TableBlock(new piTui.Markdown("", 1, 0, mdTheme));
-		table.update(splitFences("| a | b |\n|---|---|\n| one | two |\n| three | four |")[0].data);
-		const t = drawn(table, 30);
-		const last = t.plain.length - 1;
-		assert.equal(t.select({ row: 0, col: 0 }, { row: last, col: 29 }), "a\tb\none\ttwo\nthree\tfour", "a table copies as TSV");
-		setMode("source");
-		assert.equal(t.select({ row: 0, col: 0 }, { row: last, col: 29 }), "| a | b |\n|---|---|\n| one | two |\n| three | four |", "and as Markdown rows in source mode");
-		setMode("rendered");
-	} finally {
-		process.chdir(previous);
-	}
-});
-
 await checkAsync("source mode copies a link's Markdown whether or not pi prints its target after it", async () => {
 	const base = (await import(`${PI}/@earendil-works/pi-coding-agent/dist/modes/interactive/theme/theme.js`)).getMarkdownTheme();
 	const dir = mkdtempSync(join(tmpdir(), "neo-pi-copy-links-"));
@@ -728,7 +603,7 @@ await checkAsync("a selection skips a component's paddingX, in the copy and the 
 });
 
 await checkAsync("a component's own content columns leave its chrome unselected", async () => {
-	// A bar and marker before the text, like tool-display's user message; a bar-only row has no content.
+	// A bar and marker before the text, as a user-cell renderer draws them; a bar-only row has no content.
 	class Barred {
 		render() {
 			return ["▍", "▍ ❯ first", "▍   second", "▍"];

@@ -6,7 +6,7 @@
  * Run: npm run test:neo-pi
  */
 import assert from "node:assert/strict";
-import {  mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
@@ -80,32 +80,32 @@ console.log("\nthe tool title");
 
 // Installed once: the layer stays for the process and reads the switch as the title is built.
 display.installFallbackTitle();
-const tool = (name = "vcc_recall") => new agent.ToolExecutionComponent(name, "call-1", { query: "needle" }, undefined, undefined, { requestRender() {} }, process.cwd());
+const tool = (name = "acme_find") => new agent.ToolExecutionComponent(name, "call-1", { query: "needle" }, undefined, undefined, { requestRender() {} }, process.cwd());
 const title = (component) => strip(component.createCallFallback().render(60).join("\n")).trim();
 
 const { neo } = await jiti.import(new URL("../src/api/client.ts", import.meta.url).pathname);
 const looks = await jiti.import(new URL("../src/api/neo.ts", import.meta.url).pathname).then((api) => api.neo.ui);
 const toolGlyphChar = (name) => looks.toolGlyphChar(name);
 const toolLabel = (name) => looks.toolLabel(name);
-const VCC = "VCC Recall";
+const LABEL = "ACME Find";
 
 check("on, a tool pi has no renderCall for draws its label behind its glyph", () => {
 	both(true, true);
 	const component = tool();
 	const drawn = title(component);
-	assert.match(drawn, /Vcc Recall/, `the name split on the underscore: ${drawn}`);
-	assert.ok(!drawn.includes("vcc_recall"), `the raw name is gone: ${drawn}`);
-	assert.match(drawn, /^\S+ Vcc Recall/, `a glyph column leads the label: ${drawn}`);
-	assert.equal(component.toolName, "vcc_recall", "the tool's name is pi's again after the title");
+	assert.match(drawn, /Acme Find/, `the name split on the underscore: ${drawn}`);
+	assert.ok(!drawn.includes("acme_find"), `the raw name is gone: ${drawn}`);
+	assert.match(drawn, /^\S+ Acme Find/, `a glyph column leads the label: ${drawn}`);
+	assert.equal(component.toolName, "acme_find", "the tool's name is pi's again after the title");
 });
 
 check("off, pi's raw name is left alone", () => {
 	both(false, true);
 	const component = tool();
 	const drawn = title(component);
-	assert.match(drawn, /vcc_recall/, `pi's own title: ${drawn}`);
-	assert.ok(!drawn.includes("Vcc Recall"), drawn);
-	assert.equal(component.toolName, "vcc_recall");
+	assert.match(drawn, /acme_find/, `pi's own title: ${drawn}`);
+	assert.ok(!drawn.includes("Acme Find"), drawn);
+	assert.equal(component.toolName, "acme_find");
 });
 
 console.log("\ntool looks");
@@ -120,23 +120,23 @@ check("a built-in tool keeps its own glyph, and a name in no table draws the wre
 
 check("a registered look supplies the label and the glyph, for the title and by name", () => {
 	both(true, true);
-	const off = neo.ui.registerTool("vcc_recall", { label: VCC, glyph: { nerd: "\uF1DA", plain: "↺", color: "muted" } });
-	assert.equal(toolLabel("vcc_recall"), VCC);
-	assert.equal(toolGlyphChar("vcc_recall"), "\uF1DA");
+	const off = neo.ui.registerTool("acme_find", { label: LABEL, glyph: { nerd: "\uF1DA", plain: "↺", color: "muted" } });
+	assert.equal(toolLabel("acme_find"), LABEL);
+	assert.equal(toolGlyphChar("acme_find"), "\uF1DA");
 	const drawn = title(tool());
-	assert.match(drawn, /^\uF1DA VCC Recall/, `the registered look leads the title: ${drawn}`);
-	assert.ok(!drawn.includes("Vcc Recall"), `the split label is replaced: ${drawn}`);
+	assert.match(drawn, /^\uF1DA ACME Find/, `the registered look leads the title: ${drawn}`);
+	assert.ok(!drawn.includes("Acme Find"), `the split label is replaced: ${drawn}`);
 	off();
 });
 
 check("a disposer drops its own entry only, and the defaults show again", () => {
-	assert.equal(toolLabel("vcc_recall"), "Vcc Recall");
-	const first = neo.ui.registerTool("vcc_recall", { label: "First" });
-	const second = neo.ui.registerTool("vcc_recall", { label: "Second" });
+	assert.equal(toolLabel("acme_find"), "Acme Find");
+	const first = neo.ui.registerTool("acme_find", { label: "First" });
+	const second = neo.ui.registerTool("acme_find", { label: "Second" });
 	first();
-	assert.equal(toolLabel("vcc_recall"), "Second", "the earlier disposer leaves the later entry");
+	assert.equal(toolLabel("acme_find"), "Second", "the earlier disposer leaves the later entry");
 	second();
-	assert.equal(toolLabel("vcc_recall"), "Vcc Recall");
+	assert.equal(toolLabel("acme_find"), "Acme Find");
 });
 
 console.log("\nthe thinking label");

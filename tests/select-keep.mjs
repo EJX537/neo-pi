@@ -10,9 +10,9 @@
  * what a terminal resize and a key both ask for.
  */
 import assert from "node:assert/strict";
-import {  mkdtempSync } from "node:fs";
+import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { consumer, CONSUMERS, createReporter, jiti, loadExtension, PI, TUI_ENTRY } from "./harness.mjs";
+import { createReporter, jiti, loadExtension, PI, TUI_ENTRY } from "./harness.mjs";
 
 const piTui = await import(TUI_ENTRY);
 const agent = await import(`${PI}/@earendil-works/pi-coding-agent/dist/index.js`);
@@ -76,12 +76,6 @@ async function boot({ columns = 40, rows = 16 } = {}) {
 			},
 		},
 	};
-	const cellHandlers = new Map();
-	if (CONSUMERS !== undefined) {
-		const cellFactory = await loadExtension(consumer("neo-pi-code-cell/index.ts"));
-		cellFactory({ on: (name, fn) => cellHandlers.set(name, fn), registerCommand() {}, registerEntryRenderer() {} });
-		cellHandlers.get("session_start")({}, ctx);
-	}
 	const handlers = new Map();
 	const factory = await loadExtension("src/extension/index.ts");
 	factory({ on: (name, fn) => handlers.set(name, fn), registerCommand() {}, registerEntryRenderer() {}, appendEntry() {} });

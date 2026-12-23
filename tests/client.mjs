@@ -3,8 +3,6 @@
  * disposer taken while queued drops the call or ends the registration, `patch` works at once,
  * and a forwarded member throws a named error until neo-pi loads. Its own process, since the api
  * slot lives on `globalThis` and the harness installs neo-pi's api at load.
- *
- * Run: node tests/test-neo-pi-client.mjs
  */
 import { createReporter, jiti, src } from "./harness.mjs";
 import { join } from "node:path";

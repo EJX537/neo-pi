@@ -4,17 +4,12 @@
  * pane draws with two line breaks in it, the session log coming back when the layout's first
  * window closed first, where the cursor goes when the current window closes, and the splits the
  * pending set keeps after they leave the tree.
- *
- * The last two checks are session-tree's: `session_shutdown` closes the view's layout before it
- * deletes the pane buffers, and the `WinClosed` listener the view took goes with it.
- *
- * Run: node tests/test-neo-pi-windows-review.mjs
  */
 
 import assert from "node:assert/strict";
-import {  mkdtempSync } from "node:fs";
+import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { consumer, CONSUMERS, createReporter, jiti, loadExtension, needsConsumers, PI, TUI_ENTRY } from "./harness.mjs";
+import { createReporter, jiti, loadExtension, PI, TUI_ENTRY } from "./harness.mjs";
 
 const piTui = await import(TUI_ENTRY);
 const agent = await import(`${PI}/@earendil-works/pi-coding-agent/dist/index.js`);
@@ -32,8 +27,6 @@ const bufferApi = await jiti.import(here("../src/windows/buffers.ts"));
 const layoutApi = await jiti.import(here("../src/windows/layout.ts"));
 const paneModule = await jiti.import(here("../src/windows/pane.ts"));
 const windowApi = await jiti.import(here("../src/windows/windows.ts"));
-const viewModule = CONSUMERS === undefined ? undefined : await jiti.import(consumer("session-tree/src/extension/view.ts"));
-const takeoverModule = CONSUMERS === undefined ? undefined : await jiti.import(consumer("session-tree/src/extension/takeover.ts"));
 
 const COLUMNS = 60;
 const ROWS = 14;
@@ -343,88 +336,6 @@ test("leaving fullscreen drops the splits that were waiting for a frame", () => 
 	tui.setLayoutRoot(root);
 	tui.setFocus(editor);
 	frame();
-});
-
-// ───────────────────────── session-tree at session shutdown ─────────────────────────
-
-/** A session with two entries: what the panes draw, and what `view.open` needs to exist. */
-function sessionWithEntries() {
-	const session = agent.SessionManager.inMemory(mkdtempSync(`${tmpdir()}/neo-review-cwd-`));
-	const stamp = 1_760_000_000_000;
-	session.appendMessage({ role: "user", content: [{ type: "text", text: "add the --format json option" }], timestamp: stamp });
-	session.appendMessage({
-		role: "assistant",
-		content: [{ type: "text", text: "The exporter is one file." }],
-		api: "anthropic",
-		provider: "anthropic",
-		model: "claude-sonnet",
-		usage: {},
-		stopReason: "endTurn",
-		timestamp: stamp + 1,
-	});
-	return session;
-}
-
-/** The view open on its own session, shut down again: what the shutdown left behind. */
-async function sessionTreeShutdown() {
-	reset();
-	const sessionWindow = ownWins()[0];
-	const session = sessionWithEntries();
-	const events = new Map();
-	const view = viewModule.createView({
-		on: (name, fn) => {
-			events.set(name, [...(events.get(name) ?? []), fn]);
-			return () => {};
-		},
-		registerCommand() {},
-	});
-	const watched = winState().listeners.WinClosed.size;
-	const uninstall = takeoverModule.installView(view);
-	const context = { mode: "tui", hasUI: true, ui, cwd: session.getCwd(), sessionManager: session };
-	assert.equal(view.open(null, context), true, "the view did not open");
-	// The view takes its `WinClosed` listener when it opens, not in the factory.
-	assert.ok(winState().listeners.WinClosed.size > watched, "the open view took no WinClosed listener");
-	frame();
-	assert.ok(winState().covers.size > 0, "the view's layout did not take the screen");
-	for (const handler of events.get("session_shutdown") ?? []) await handler({}, context);
-	frame();
-	const after = { covers: winState().covers.size, wins: ownWins(), sessionWindow, watched, listeners: winState().listeners.WinClosed.size };
-	uninstall();
-	return after;
-}
-
-await testAsync("session-tree closes its layout at session shutdown", async () => {
-	needsConsumers();
-	const after = await sessionTreeShutdown();
-	assert.equal(after.covers, 0, "the cover token outlived the session");
-	assert.equal(after.wins.length, 1, `${after.wins.length} windows outlived the session`);
-	assert.equal(after.wins[0], after.sessionWindow, "the session log did not come back to the session window");
-});
-
-await testAsync("session-tree takes its WinClosed listener with it at session shutdown", async () => {
-	needsConsumers();
-	const after = await sessionTreeShutdown();
-	assert.equal(after.listeners, after.watched, "the WinClosed listener outlived the session");
-});
-
-await testAsync("session-tree forgets its view when another covering layout takes the screen", async () => {
-	needsConsumers();
-	reset();
-	const session = sessionWithEntries();
-	const view = viewModule.createView({ on: () => () => {}, registerCommand() {} });
-	const uninstall = takeoverModule.installView(view);
-	const context = { mode: "tui", hasUI: true, ui, cwd: session.getCwd(), sessionManager: session };
-	assert.equal(view.open(null, context), true, "the view did not open");
-	const other = solid("side", "S");
-	const over = layoutApi.openLayout({ dir: "col", children: [{ buf: other }] }, { cover: "screen" });
-	frame();
-	assert.deepEqual(ownWins().map((win) => win.buf), [other], "the tree's panes outlived the other layout's open");
-	over.close();
-	// The view opens fresh, rather than trying to focus panes that are gone.
-	assert.equal(view.open(null, context), true, "the view did not open again");
-	assert.equal(winState().covers.size, 1, "the reopened view does not hold the screen alone");
-	view.close();
-	uninstall();
 });
 
 finish("windows-review");

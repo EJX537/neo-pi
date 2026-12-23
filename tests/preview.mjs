@@ -5,13 +5,11 @@
  * The rows are pi's own components, so the checks compare the preview with pi's own log: pi's
  * `renderSessionEntries` and `addMessageToChat`, run on a stand-in for the interactive mode. The
  * cache is checked through how often the drawing runs.
- *
- * Run: node tests/test-neo-pi-preview.mjs
  */
 
 import assert from "node:assert/strict";
-import {  join } from "node:path";
-import { consumer, CONSUMERS, createReporter, jiti, needsConsumers, PI, src, TUI_ENTRY } from "./harness.mjs";
+import { join } from "node:path";
+import { createReporter, jiti, PI, src, TUI_ENTRY } from "./harness.mjs";
 
 const tui = await import(TUI_ENTRY);
 const agent = await import(`${PI}/@earendil-works/pi-coding-agent/dist/index.js`);
@@ -21,6 +19,8 @@ themeModule.setThemeInstance(theme);
 const { check, finish } = createReporter();
 const preview = await jiti.import(new URL("../src/preview/index.ts", import.meta.url).pathname);
 const cache = await jiti.import(new URL("../src/preview/cache.ts", import.meta.url).pathname);
+
+const { neo } = await jiti.import(new URL("../src/api/client.ts", import.meta.url).pathname);
 
 /** Rows as plain text: no escapes, no trailing blanks. */
 const plain = (lines) => lines.map((line) => tui.stripTerminalSequences(line).trimEnd());
@@ -340,8 +340,6 @@ check("the cache keeps the recent widths and lets the oldest go", () => {
 
 const live = await jiti.import(new URL("../src/live/index.ts", import.meta.url).pathname);
 const liveState = (await jiti.import(new URL("../src/live/state.ts", import.meta.url).pathname)).state;
-const bashCell = CONSUMERS === undefined ? undefined : await jiti.import(consumer("dynamic-bash-cell/index.ts"));
-const riskConfig = CONSUMERS === undefined ? undefined : await jiti.import(consumer("dynamic-bash-cell/risk-config.ts"));
 const mermaid = await import(`${PI}/@earendil-works/pi-coding-agent/dist/modes/interactive/components/mermaid.js`);
 
 /** The renderers a fake pi resolves by tool name; every other tool falls back to pi’s own. */
@@ -443,22 +441,24 @@ check("the cells draw with pi’s own padding", () => {
 
 check("a renderer that binds to the live session keeps pi’s own drawing", () => {
 	const started = [];
-	registered.set("agent", {
+	const looks = neo.ui.registerTool("watcher", { preview: "plain" });
+	registered.set("watcher", {
 		renderShell: "self",
 		renderCall: () => {
 			started.push(setInterval(() => {}, 1000));
-			return row("◈ the agent cell");
+			return row("◈ the watcher cell");
 		},
 	});
 	try {
 		const before = timers();
-		const drawn = preview.drawPreview(exchange("a1", "agent", { description: "look at the parser" }, "done"), WIDE, { theme });
+		const drawn = preview.drawPreview(exchange("a1", "watcher", { description: "look at the parser" }, "done"), WIDE, { theme });
 		const body = text(drawn.lines);
-		assert.ok(!body.includes("◈ the agent cell"), "the renderer that starts a timer was drawn");
+		assert.ok(!body.includes("◈ the watcher cell"), "the renderer that starts a timer was drawn");
 		assert.ok(body.includes("look at the parser"), "pi’s own drawing of the call is missing");
 		assert.equal(timers(), before, "drawing the call started a timer");
 	} finally {
-		registered.delete("agent");
+		registered.delete("watcher");
+		looks();
 		for (const handle of started) clearInterval(handle);
 	}
 });
@@ -500,17 +500,6 @@ check("a changed tool definition is drawn again", () => {
 	assert.ok(again.includes("◈ version two"), "a replaced definition was drawn from the kept block");
 	assert.ok(!again.includes("◈ version one"), "the kept block was reused after the renderer changed");
 	registered.delete("recolor");
-});
-
-check("dynamic-bash-cell’s own renderer draws inside the preview", () => {
-	needsConsumers();
-	registered.set("bash", bashCell.createBashRenderers(riskConfig.loadRiskConfig(), () => undefined));
-	const drawn = preview.drawPreview(exchange("b1", "bash", { command: "npm test" }, "12 suites passed"), WIDE, { theme });
-	const body = text(drawn.lines);
-	assert.ok(body.includes("npm test"), `the bash cell does not show the command: ${body}`);
-	assert.ok(body.includes("12 suites passed"), "the bash cell does not show the result");
-	assert.ok(!body.includes('"command"'), "pi’s plain arguments were drawn over the bash cell");
-	registered.delete("bash");
 });
 
 /* ---- pi's own log, and the inputs pi draws it with ---- */

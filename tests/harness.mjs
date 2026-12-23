@@ -72,22 +72,9 @@ export const jiti = createJiti(import.meta.url, {
 /** A path inside the neo-pi checkout. */
 export const src = (path) => join(ROOT, path);
 
-/**
- * An extensions directory that holds neo-pi's consumers (`tool-display`, `neo-pi-code-cell`,
- * `session-tree`, ...). The checks that draw a consumer through neo-pi run only when it is set,
- * and report as skipped otherwise.
- */
-export const CONSUMERS = process.env.NEO_PI_CONSUMERS ? resolve(process.env.NEO_PI_CONSUMERS) : undefined;
-
-/** A path inside the consumers directory; only call it when `CONSUMERS` is set. */
-export const consumer = (path) => {
-	if (CONSUMERS === undefined) throw new Skip();
-	return join(CONSUMERS, path);
-};
-
-/** Thrown by `needsConsumers()` and `needsPi()`: the reporter counts the check as skipped, not failed. */
+/** Thrown by `needsPi()`: the reporter counts the check as skipped, not failed. */
 class Skip extends Error {
-	constructor(needs = "NEO_PI_CONSUMERS") {
+	constructor(needs) {
 		super(`needs ${needs}`);
 	}
 }
@@ -95,18 +82,6 @@ class Skip extends Error {
 /** Skip the current check on a pi older than `version`. */
 export function needsPi(version) {
 	if (!piAtLeast(version)) throw new Skip(`pi ${version}`);
-}
-
-/** Skip the current check unless `NEO_PI_CONSUMERS` is set. */
-export function needsConsumers() {
-	if (CONSUMERS === undefined) throw new Skip();
-}
-
-/** End a suite that only draws consumers, when none are set: it reports itself skipped. */
-export function suiteNeedsConsumers(label) {
-	if (CONSUMERS !== undefined) return;
-	console.log(`${label}: skipped, set NEO_PI_CONSUMERS to an extensions directory`);
-	process.exit(0);
 }
 
 /**

@@ -5,11 +5,9 @@
  * so a frame that changes nothing re-indexes nothing. A copy flashes every cell it took; the flash
  * frame must find them in one walk, not one walk per cell. The caret reads its place from the row
  * it is on, so a caret late in a long transcript costs what it costs in a short one.
- *
- * Run: node tests/test-neo-pi-speed-review.mjs
  */
 import assert from "node:assert/strict";
-import {  mkdtempSync } from "node:fs";
+import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { childOutputOf, childRowsOf, createReporter, jiti, loadExtension, PI, TUI_ENTRY } from "./harness.mjs";
 

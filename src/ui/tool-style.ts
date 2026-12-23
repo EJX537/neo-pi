@@ -22,6 +22,12 @@ export interface ToolStyle {
 	label?: string;
 	/** The icon drawn before the title. */
 	glyph?: ToolGlyph;
+	/**
+	 * `plain` draws the tool's calls in a session preview with pi's own cell. Set it for a renderer
+	 * that attaches to the live session while it draws, such as one that starts a timer: the
+	 * attachment would outlive the cell a preview throws away.
+	 */
+	preview?: "plain";
 }
 
 const STYLES = Symbol.for("neo-pi.tools.v1");

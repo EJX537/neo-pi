@@ -3,12 +3,10 @@
  * replaces in place, a timeout expires, history is capped, `show: "covered"` waits for a covering
  * layout, both views draw (non-capturing float and content-sized msg window), and the pager lists
  * the history in order and closes on q.
- *
- * Run: node tests/test-neo-pi-notices.mjs
  */
 
 import assert from "node:assert/strict";
-import {  mkdtempSync, unlinkSync, writeFileSync } from "node:fs";
+import { mkdtempSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createReporter, jiti, loadExtension, PI, TUI_ENTRY } from "./harness.mjs";

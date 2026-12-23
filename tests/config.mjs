@@ -1,6 +1,6 @@
 /** neo-pi config loading: neo-pi.ts layers and reserved names, neo-pi.json and its byte-order mark. No pi involved. */
 import assert from "node:assert/strict";
-import {  mkdtempSync, writeFileSync } from "node:fs";
+import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createReporter, jiti } from "./harness.mjs";

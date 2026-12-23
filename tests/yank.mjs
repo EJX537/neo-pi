@@ -6,7 +6,7 @@
  * warning. Real pi components under pi-tui's real fullscreen renderer, keys through neo-pi's host.
  */
 import assert from "node:assert/strict";
-import {  mkdtempSync } from "node:fs";
+import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { createReporter, jiti, loadExtension, PI, TUI_ENTRY } from "./harness.mjs";
 

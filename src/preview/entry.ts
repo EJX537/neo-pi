@@ -16,8 +16,7 @@
  * A tool call is drawn by the definition pi resolves for it, which is how the log draws it. Every
  * cell is drawn with `still()`: no live slot is left behind, and the cell is given an id of its own,
  * so a renderer that names its slot or its one-shot state by the call's id cannot take it from the
- * log's own cell. Three tools attach to the live session while they draw (`NEEDS_LOG`) and keep
- * pi's plain drawing instead.
+ * log's own cell. A tool registered with `preview: "plain"` keeps pi's plain drawing instead.
  *
  * A tool's result arrives as an entry of its own, after the call, and pi draws it inside the
  * call's cell. So the cells' offsets are reported along with the rows: the entry holding the
@@ -42,6 +41,7 @@ import {
 } from "@earendil-works/pi-coding-agent";
 import { stripTerminalSequences } from "@earendil-works/pi-tui";
 import { NO_PAINT } from "./cells.ts";
+import { toolStyle } from "../ui/tool-style.ts";
 import { still } from "./still.ts";
 import type { DrawContext, ElementContext, ElementDraw, ElementKind, ElementOf, EntryRange } from "./types.ts";
 
@@ -54,14 +54,6 @@ export interface EntryDrawn {
 	/** Cell offsets from the first row, by call id, for the entry that holds the result. */
 	readonly cells: ReadonlyMap<string, EntryRange>;
 }
-
-/**
- * Tools whose renderer cannot be drawn outside the log, because while it draws it attaches to the
- * live session: `agent` and `resolve_subagent` start the ticker that redraws the cells of running
- * agents, and `workflow` subscribes to the changes of a run. The attachment would outlive the
- * cell a preview throws away, and would hold a timer for it. These keep pi's plain drawing.
- */
-const NEEDS_LOG = new Set(["agent", "resolve_subagent", "workflow"]);
 
 /** The tool result of every call in `entries`, by call id. */
 export function toolResults(entries: readonly SessionEntry[]): ToolResults {
@@ -340,7 +332,7 @@ const previewId = (call: ToolCall): string => `${call.id}:preview`;
 /** One tool call: pi's cell, with the result pi shows in it. */
 function callLines(call: ToolCall, result: ToolResultMessage | undefined, ctx: DrawContext): readonly string[] {
 	const pi = ctx.pi;
-	const definition = NEEDS_LOG.has(call.name) ? undefined : pi.toolDefinition(call.name);
+	const definition = toolStyle(call.name)?.preview === "plain" ? undefined : pi.toolDefinition(call.name);
 	return still(() => {
 		const cell = new ToolExecutionComponent(call.name, previewId(call), call.arguments, { showImages: false, outputPad: pi.outputPad }, definition, pi.ui, ctx.cwd);
 		cell.setExpanded(pi.toolOutputExpanded);

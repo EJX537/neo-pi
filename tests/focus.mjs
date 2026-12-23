@@ -4,7 +4,7 @@
  * add or override focusables, and the region highlight (off by default).
  */
 import assert from "node:assert/strict";
-import {  mkdtempSync } from "node:fs";
+import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { createReporter, jiti, loadExtension, PI, TUI_ENTRY } from "./harness.mjs";
 
@@ -932,7 +932,7 @@ test("a prompt hold leaves the cursor gate on the editor's own render", () => {
 	const screenHasPrompt = () => frame().some((line) => piTui.stripTerminalSequences(line).includes("held prompt"));
 	editor.setText("held prompt");
 	while (modes.current().context !== "session") press("\x1b");
-	const release = mountApi.holdPrompt("inline-editor");
+	const release = mountApi.holdPrompt("my-editor");
 	frame();
 	assert.equal(screenHasPrompt(), false, "the prompt still draws while held");
 	assert.equal(tui.getFocusedComponent(), editor, "the editor lost pi-tui focus while the prompt was held");
@@ -973,12 +973,12 @@ await checkAsync("the cursor gate and the prompt highlight stack on the editor a
 });
 
 // The toggle: `enter` on the cursor's cell, and inside it the item under the caret. The tool cell
-// here draws neo-pi's frame around a fold list, as dynamic-bash-cell's outline does, so the rows a reader
+// here draws neo-pi's frame around a fold list, as an outline does, so the rows a reader
 // sees are: a blank padding row, the header, one row per fold head, then a blank row.
 const { FoldList } = await jiti.import(new URL("../src/ui/folds.ts", import.meta.url).pathname);
 const { frameLines, frameInner, TONES } = await jiti.import(new URL("../src/ui/tool-frame.ts", import.meta.url).pathname);
 
-/** The items the reader opened; the cell keeps them, as dynamic-bash-cell keeps its outline's. */
+/** The items the reader opened; the cell keeps them, as an outline keeps its own. */
 const openFolds = new Set();
 
 class Outlined {

@@ -26,7 +26,7 @@ system prompt, no model. A change that breaks this does not go in. See the princ
 
 ## Rules a change keeps
 
-- **Name no extension built on neo-pi**, in docs, comments or code. neo-pi is the foundation and does
+- **Name no extension built on neo-pi**, in docs, comments, code or tests. neo-pi is the foundation and does
   not know what is on top of it. Write "an extension", and make an example stand on its own.
 - **Import nothing outside `src/`** but `@earendil-works/*` and `node:*`. neo-pi has no
   dependencies. `tests/boundary.mjs` checks this.
@@ -52,8 +52,7 @@ npm test             # every suite in tests/; node scripts/test.mjs <suite> runs
 npm run check:patches
 ```
 
-`NEO_PI_CONSUMERS=/path/to/extensions npm test` also runs the checks that draw
-extensions built on neo-pi. Without it they report as skipped. `PI_NODE_MODULES=/path/to/node_modules` runs the suites against another pi build.
+`PI_NODE_MODULES=/path/to/node_modules` runs the suites against another pi build.
 
 The suites drive a real `TuiAltScreen` over a fake terminal. Add a check to the suite of the
 area you change. A behavior a test cannot reach needs a run in a live pi in fullscreen mode.

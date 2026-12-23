@@ -6,7 +6,7 @@
  */
 
 import assert from "node:assert/strict";
-import {  mkdtempSync } from "node:fs";
+import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { childOutputOf, createReporter, jiti, loadExtension, PI, src, TUI_ENTRY } from "./harness.mjs";

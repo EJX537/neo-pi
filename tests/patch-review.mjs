@@ -7,11 +7,9 @@
  * - The wheel curve must reach a fullscreen renderer pi starts after a regular-mode session.
  * - A refusal a layer cannot write must not drop the layer and let the reload through.
  * - A hold whose release never runs must not lock /reload until pi restarts.
- *
- * Run: node tests/test-neo-pi-patch-review.mjs
  */
 import assert from "node:assert/strict";
-import {  join } from "node:path";
+import { join } from "node:path";
 import { createReporter, jiti, loadExtension, PI, src, TUI_ENTRY } from "./harness.mjs";
 
 const piTui = await import(TUI_ENTRY);

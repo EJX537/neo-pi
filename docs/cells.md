@@ -352,8 +352,6 @@ A component that knows its own text declares it under one symbol per question, a
 exported from `neo.copy`. The symbols, not imports, carry the protocol: the draw side
 and the copy side never import each other, and every module copy reads the same key. No key
 is read while a component draws: each is read when a copy or the caret asks about a row.
-`tests/cell-caret.mjs` checks that a boxed tool cell calls no
-`SELECTION_COLUMNS` method while it draws.
 
 | Key | Symbol | Method to implement | Answers |
 | --- | --- | --- | --- |
@@ -465,7 +463,7 @@ names where the code lives, not an import path.
 | `src/ui/tool-frame.ts` | `frameLines`, `frameInner`, `frameContentColumns`, `toneOf`, `TONES` | the rail frame a self-drawn tool cell uses, plus the `SELECTION_COLUMNS` answer for its rows |
 | `src/ui/tool-glyph.ts` | `toolGlyph`, `toolGlyphChar` | the built-in icon table, for pi's own tools and the shared kinds; a tool name in no table draws the wrench |
 | `src/ui/tool-name.ts` | `toolLabel(name)` | a tool name as the transcript shows it: `web_fetch` becomes `Web Fetch` |
-| `src/ui/tool-style.ts` | `registerTool`, `toolStyle`, `ToolStyle`, `ToolGlyph` | the look an extension registers for its own tools: a glyph, a label, or both, on `globalThis` |
+| `src/ui/tool-style.ts` | `registerTool`, `toolStyle`, `ToolStyle`, `ToolGlyph` | the look an extension registers for its own tools: a glyph, a label and `preview: "plain"`, each optional, on `globalThis` |
 | `src/ui/view-repaint.ts` | `requestRepaint(tui, component?)` | repaints one component without re-rendering pi's screen. A plain `requestRender()` outside fullscreen, and for a component it cannot find |
 
 Other extensions depend on these signatures.
@@ -544,5 +542,5 @@ of pi.
 ## Tests
 
 `tests/actions.mjs` covers the menu, the commands and the toggles, `tests/focus.mjs` the
-highlight under the pointer and the fold items, `tests/cell-caret.mjs` the protocol columns, and
+highlight under the pointer and the fold items, `tests/copy.mjs` the protocol, and
 `tests/live.mjs` the animated slots.
