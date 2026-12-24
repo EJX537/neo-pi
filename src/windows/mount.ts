@@ -28,6 +28,7 @@ import { getModes, type ModesApi } from "../host/surfaces.ts";
 import { interactiveMode } from "../patch/interactive.ts";
 import { patch } from "../patch/patch.ts";
 import { componentRender, interactiveSwitchTuiMode, layoutMouseDispatch, overlayComposite, tuiRefreshSearch, tuiSearchHighlights, tuiSetLayoutRoot, type LayoutBoxInternals, type LayoutRootInternals, type StackInternals } from "../patch/targets.ts";
+import { leftOfColumn, withoutImages } from "../ui/images.ts";
 import { attachFloats, detachFloats } from "./floats.ts";
 import { endingAt, runDown } from "./separator.ts";
 import { isFloat, type Mount, type Rect, type SeparatorRect, state } from "./state.ts";
@@ -71,9 +72,8 @@ export function installWindows(): () => void {
 			around(next, base, overlay, x, width, columns) {
 				const image = base.indexOf(KITTY_IMAGE);
 				if (image < 0 || visibleWidth(base.slice(0, image)) >= x) return next(base, overlay, x, width, columns);
-				const row = next(base.replace(KITTY_SEQUENCES, ""), overlay, x, width, columns);
-				const left = sliceByColumn(base, 0, x, true);
-				return `${left}${STYLE_RESET}${" ".repeat(Math.max(0, x - visibleWidth(left)))}${sliceByColumn(row, x, columns - x, true)}${STYLE_RESET}`;
+				const row = next(withoutImages(base), overlay, x, width, columns);
+				return `${leftOfColumn(base, x, STYLE_RESET)}${sliceByColumn(row, x, columns - x, true)}${STYLE_RESET}`;
 			},
 		}),
 		// pi refuses a TUI mode switch while any overlay sits in its renderer's stack, non-capturing
@@ -463,7 +463,6 @@ export function editorFocused(): boolean {
 }
 
 const KITTY_IMAGE = "\x1b_G";
-const KITTY_SEQUENCES = /\x1b_G[^\x1b]*\x1b\\/g;
 const STYLE_RESET = "\x1b[0m\x1b]8;;\x07";
 
 /**
@@ -486,8 +485,7 @@ function besideImages(screen: string[], root: LayoutBoxInternals): string[] {
 			const content = lines?.[lineOffset + row - rect.y];
 			if (content === undefined || row < clip.y || row >= clip.y + clip.height || content.includes(KITTY_IMAGE)) continue;
 			// pi filled the row with blanks to the screen's edge.
-			const left = sliceByColumn(out, 0, rect.x, true);
-			out = `${left}${STYLE_RESET}${" ".repeat(Math.max(0, rect.x - visibleWidth(left)))}${sliceByColumn(content, 0, rect.width, true)}${STYLE_RESET}`;
+			out = `${leftOfColumn(out, rect.x, STYLE_RESET)}${sliceByColumn(content, 0, rect.width, true)}${STYLE_RESET}`;
 		}
 		return out;
 	});

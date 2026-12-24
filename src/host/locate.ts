@@ -14,6 +14,7 @@
 import { type Component, compositeTuiLine, sliceByColumn, stripTerminalSequences, visibleWidth } from "@earendil-works/pi-tui";
 import { childLinesOf, childParts } from "../patch/children.ts";
 import type { LayoutBoxInternals } from "../patch/targets.ts";
+import { withoutImages } from "../ui/images.ts";
 import { state as windowState } from "../windows/state.ts";
 import { backgroundAfter, shiftBackgrounds, type Tint } from "./tint.ts";
 
@@ -237,8 +238,9 @@ export function paint(screen: string[], located: Located, tint: Tint, columns: n
 const BACKGROUND_SGR = /\x1b\[(?:[0-9;:]*;)?(?:4[0-8]|10[0-7])(?:[;:][0-9;:]*)?m/;
 
 /** A row that shows nothing between `left` and `right`: no text and no background of its own. */
-export function isMargin(line: string, left = 0, right = visibleWidth(line)): boolean {
-	const part = sliceByColumn(line, left, right - left, true);
+export function isMargin(line: string, left = 0, right?: number): boolean {
+	const text = withoutImages(line);
+	const part = sliceByColumn(text, left, (right ?? visibleWidth(text)) - left, true);
 	return stripTerminalSequences(part).trim() === "" && !BACKGROUND_SGR.test(part);
 }
 
