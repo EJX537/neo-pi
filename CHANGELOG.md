@@ -1,10 +1,13 @@
 # Changelog
 
-## Unreleased
+## 0.1.4
 
 - **`ui.registerTool(name, { preview: "plain" })`** draws the tool's calls in a session preview with
   pi's plain cell, for a renderer that attaches to the live session while it draws. neo-pi no longer
   holds a list of such tools by name, so an extension with one has to set it.
+- An image on screen no longer slows every frame: its data is taken out of a row before the row is
+  measured. On a session with 237 MB of images and a full-height float, a scroll answers in 12 ms
+  instead of 95, and a typed character in 7 ms instead of 73.
 - The suites need no other extension, and `NEO_PI_CONSUMERS` is gone.
 
 ## 0.1.3
