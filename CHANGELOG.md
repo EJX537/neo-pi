@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.5
+
+- **pi 1.12.0.** `piVersions.max` is 1.12.0, and the dev dependencies pin 1.12.0. No code or api
+  change.
+
 ## 0.1.4
 
 - **`ui.registerTool(name, { preview: "plain" })`** draws the tool's calls in a session preview with
