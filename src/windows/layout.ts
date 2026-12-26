@@ -18,7 +18,7 @@ import { listBufs } from "./buffers.ts";
 import { on } from "./events.ts";
 import { closeCovering, releaseScreen, takeScreen } from "./mount.ts";
 import { perChild, requireSize, sizeIn } from "./size.ts";
-import { isBodyBuf, type Mount, state } from "./state.ts";
+import { isBodyBuf, isFloat, type Mount, state } from "./state.ts";
 import { fixed, growing, resync, shared, splitNode, syncStack, winNode } from "./tree.ts";
 import type {
 	Buf,
@@ -31,7 +31,7 @@ import type {
 	Win,
 	Window,
 } from "./types.ts";
-import { createWindow, nodeOf, openAtBodyTop, rectOf, refresh, requireBuf, requireContext, requireMount, requireWin, setCurrentWin, winClose, winSetBuf } from "./windows.ts";
+import { closingOf, createWindow, nodeOf, openAtBodyTop, rectOf, refresh, requireBuf, requireContext, requireMount, requireWin, setCurrentWin, winClose, winSetBuf } from "./windows.ts";
 
 /** The cells a pane fills: known once a frame has measured the window it replaces. */
 interface Box {
@@ -55,17 +55,42 @@ export function openLayout(spec: LayoutSpec, options: LayoutOptions = {}): Layou
 	const components = panes.map((pane) => pane.buf).filter((buf) => buf.kind === "component");
 	const twice = components.find((buf, index) => components.indexOf(buf) !== index);
 	if (twice) throw new Error(`neo-pi windows: a layout shows component buffer ${twice.id} in one window`);
-	// One layout covers the screen at a time: the last one closes, and the log is back before this
-	// one takes its place. Its owner sees the panes go through `WinClosed`.
-	if (options.cover === "screen") closeCovering();
 	const target = options.win ? requireWin(options.win) : defaultTarget();
 	if (!target) throw new Error("neo-pi windows: there is no window for the layout to take the place of");
-	for (const buf of components) {
-		const shown = [...s.wins.values()].find((win) => win !== target && win.buf === buf);
-		if (shown) throw new Error(`neo-pi windows: buffer ${buf.id} holds a component, which is already shown in window ${shown.id}`);
-	}
+	// One layout covers the screen at a time: the last one closes, and the log is back before this
+	// one takes its place. Its owner sees the panes go through `WinClosed`. Every check runs before
+	// that close, so a refused layout changes nothing, and on the windows the close leaves: the
+	// panes it closes are free for this one, and the buffer it puts back counts as shown unless
+	// this layout takes the window that holds it.
+	const standing = options.cover === "screen" ? [...s.covers.values()] : [];
+	const leaving = new Set(standing.flatMap((hold) => hold.leaving()));
+	const checkComponents = (): void => {
+		for (const buf of components) {
+			const shown = [...s.wins.values()].find((win) => win !== target && win.buf === buf && !leaving.has(win));
+			if (shown) throw new Error(`neo-pi windows: buffer ${buf.id} holds a component, which is already shown in window ${shown.id}`);
+			for (const hold of standing) {
+				if (hold.keeps?.buf !== buf) continue;
+				const kept = hold.keeps.win;
+				const inTarget = s.wins.get(target.id) === target && target.buf === buf;
+				if (!inTarget && (kept !== target || s.wins.get(kept.id) !== kept)) {
+					throw new Error(`neo-pi windows: buffer ${buf.id} holds a component, which the layout covering the screen puts back in window ${kept.id}`);
+				}
+			}
+		}
+	};
+	checkComponents();
 	const targetNode = nodeOf(target);
-	if (!targetNode) throw new Error(`neo-pi windows: window ${target.id} is not in the layout`);
+	if (!targetNode || leaving.has(target)) throw new Error(`neo-pi windows: window ${target.id} is not in the layout`);
+	if (options.cover === "screen") closeCovering();
+	// A listener the close ran may have left fullscreen or closed the window this layout takes:
+	// nothing is built then, so no window or screen token is left behind.
+	if (state().mount !== mount) throw new Error("neo-pi windows: pi left fullscreen while the layout opened");
+	if (nodeOf(target) !== targetNode) throw new Error(`neo-pi windows: window ${target.id} is not in the layout`);
+	// A hold stored before it named its panes and its buffer leaves the check half blind: run it
+	// again on the state the standing layouts left, still before the build.
+	if (standing.some((hold) => hold.keeps === undefined)) checkComponents();
+	// The standing layout put its buffer back in the window this one takes: that is the buffer this
+	// layout puts back in turn.
 	const restore = target.buf;
 	// A covering layout fills pi's root, which is the screen: the dock's rows are part of it, and
 	// they come and go without the cells of a fixed pane moving.
@@ -125,7 +150,14 @@ export function openLayout(spec: LayoutSpec, options: LayoutOptions = {}): Layou
 		s.tree = root;
 	}
 	targetNode.parent = undefined;
-	const cover = options.cover === "screen" ? takeScreen(() => close()) : undefined;
+	const cover =
+		options.cover === "screen"
+			? takeScreen({
+					close: () => close(),
+					leaving: () => closingOf(windows.filter((win) => win !== target && s.wins.get(win.id) === win)),
+					keeps: { win: target, buf: restore },
+				})
+			: undefined;
 
 	let closed = false;
 	let released = false;
@@ -135,23 +167,32 @@ export function openLayout(spec: LayoutSpec, options: LayoutOptions = {}): Layou
 	 * still shows a pane it put there. The log comes back in the window that took the layout's
 	 * place, or in a window of the layout that outlived it when the first one closed first. A
 	 * window the last-window guard kept open may still show a buffer of the layout, so it takes the
-	 * log too. Without a window of the layout left, a body window holds it, never a dock window, and
-	 * with no body window left either, a new one opens for it at the top of the body. A buffer
-	 * deleted while the layout stood has nothing to come back. Leaving fullscreen puts the session
-	 * window back itself, so nothing is restored once the mount is gone.
+	 * log too. Without a window of the layout left, a body window holds it, never a dock window or a
+	 * float, and with no body window left either, a new one opens for it at the top of the body. A
+	 * buffer deleted while the layout stood has nothing to come back. Leaving fullscreen puts the
+	 * session window back itself, so nothing is restored once the mount is gone.
 	 */
 	const restoreHome = (): void => {
 		if (!s.mount || !listBufs().includes(restore)) return;
 		const open = [...s.wins.values()];
 		if (open.some((win) => win.buf === restore)) return;
-		const body = (win: Win | undefined) => (win !== undefined && isBodyBuf(win.buf) ? win : undefined);
+		const body = (win: Win | undefined) => (win !== undefined && !isFloat(win) && isBodyBuf(win.buf) ? win : undefined);
 		const home =
 			(s.wins.get(target.id) === target ? target : undefined) ??
 			windows.find((win) => s.wins.get(win.id) === win) ??
 			body(s.current) ??
-			open.find((win) => isBodyBuf(win.buf));
+			open.find((win) => !isFloat(win) && isBodyBuf(win.buf));
 		if (home === undefined) openAtBodyTop(restore);
 		else if (home.buf !== restore) winSetBuf(home, restore);
+	};
+
+	/** Put the buffer back, and record a failure: it cannot keep the screen or a closing layout. */
+	const putBack = (): void => {
+		try {
+			restoreHome();
+		} catch (error) {
+			record("error", "windows", "the layout could not put its buffer back", error);
+		}
 	};
 
 	/**
@@ -166,11 +207,7 @@ export function openLayout(spec: LayoutSpec, options: LayoutOptions = {}): Layou
 		for (const off of unwatch) off();
 		// Another path than `close` took the panes away: the log must not be left out of the tree.
 		// A failed restore must not keep the screen: the dock comes back either way.
-		try {
-			restoreHome();
-		} catch (error) {
-			record("error", "windows", "the layout could not put its buffer back", error);
-		}
+		putBack();
 		// The window that is left may show the log already, so nothing else asks for this frame.
 		if (releaseScreen(cover)) refresh();
 	};
@@ -181,7 +218,7 @@ export function openLayout(spec: LayoutSpec, options: LayoutOptions = {}): Layou
 		closed = true;
 		for (const off of unwatch) off();
 		for (const win of windows) if (win !== target && s.wins.get(win.id) === win) winClose(win);
-		restoreHome();
+		putBack();
 		// The log keeps the window, so nothing above asked for the frame that gives the dock back.
 		uncover();
 	};

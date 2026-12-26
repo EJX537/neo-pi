@@ -253,7 +253,8 @@ export function winClose(win: Win): boolean {
 	const closing = requireWin(win);
 	// A float always closes: the guards below are about the tree, which a float is not part of.
 	if (!isFloat(closing)) {
-		if (listWins().length <= 1) return false;
+		// The tree keeps its last window: a float does not stand in for it.
+		if (treeWins().length <= 1) return false;
 		if (!nodeOf(closing)) return false;
 		// The dock and auto-sized windows do not count: the last window of the body stays, so the log has a place.
 		if (isBodyBuf(closing.buf) && bodyWins().length <= 1) return false;
@@ -263,12 +264,15 @@ export function winClose(win: Win): boolean {
 	// The cursor stays where the window was, as in neovim: the window before it takes its place,
 	// and the one after it when it came first. A listener may have closed those too.
 	// A window `ctrl+w` passes over is not one to land on either, unless no other is left.
-	const before = listWins().slice(0, Math.max(0, at)).reverse();
+	// Only open windows can take it: a tree that is gone falls back to the session window, which
+	// another path may have closed.
+	const open = () => listWins().filter((win) => s.wins.get(win.id) === win);
+	const before = open().slice(0, Math.max(0, at)).reverse();
 	const heir =
 		before.find((win) => win.focusable) ??
-		listWins().find((win) => win.focusable) ??
-		listWins()[Math.max(0, at - 1)] ??
-		listWins()[0];
+		open().find((win) => win.focusable) ??
+		open()[Math.max(0, at - 1)] ??
+		open()[0];
 	if (!s.current && heir) setCurrentWin(heir);
 	refresh();
 	return true;
@@ -280,6 +284,34 @@ export function winClose(win: Win): boolean {
  */
 export function bodyWins(): Win[] {
 	return listWins().filter((win) => !isFloat(win) && isBodyBuf(win.buf));
+}
+
+/** The windows in the tree, in layout order: every open window but the floats. */
+function treeWins(): Win[] {
+	return listWins().filter((win) => !isFloat(win));
+}
+
+/**
+ * The windows of `wins` that closing them in that order closes: `winClose` keeps the last window
+ * in the tree and the last body window, and the counts it reads go down with each one it closes.
+ * For a caller that must know beforehand what closing leaves on screen (`openLayout`).
+ */
+export function closingOf(wins: readonly Window[]): Window[] {
+	let tree = treeWins().length;
+	let body = bodyWins().length;
+	const closes: Window[] = [];
+	for (const win of wins) {
+		if (isFloat(win)) {
+			closes.push(win);
+			continue;
+		}
+		const isBody = isBodyBuf(win.buf);
+		if (tree <= 1 || !nodeOf(win) || (isBody && body <= 1)) continue;
+		closes.push(win);
+		tree--;
+		if (isBody) body--;
+	}
+	return closes;
 }
 
 /**
@@ -486,7 +518,6 @@ export function winMove(win: Win, config: MoveConfig): Win {
 	if (!config?.split) throw new Error("neo-pi windows: winMove needs a split: left, right, above or below");
 	const node = nodeOf(moving);
 	if (!node) throw new Error(`neo-pi windows: window ${moving.id} is not in the layout`);
-	if (listWins().length < 2) return moving;
 	const target = config.win ? requireWin(config.win) : undefined;
 	const targetNode = target ? nodeOf(target) : undefined;
 	if (target === moving) throw new Error("neo-pi windows: a window cannot move next to itself");
@@ -500,6 +531,9 @@ export function winMove(win: Win, config: MoveConfig): Win {
 		refresh();
 		return moving;
 	}
+	// To the far edge of the screen the window shares it with the others: alone in the tree it has
+	// nothing to share with, and a float is no place in the tree. Moving it would leave no tree.
+	if (treeWins().length < 2) return moving;
 	const root = s.tree;
 	const column =
 		root !== undefined && root.kind === "split" && root.dir === "col" && root === node.parent && !isEdge(node, root)

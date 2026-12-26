@@ -338,4 +338,114 @@ test("leaving fullscreen drops the splits that were waiting for a frame", () => 
 	frame();
 });
 
+// ─────────────────── a layout that closes while a float is current ───────────────────
+
+test("closing a covering layout puts the log back in a tree window, never in a float", () => {
+	reset();
+	const one = solid("tree", "A");
+	const two = solid("tree", "B");
+	const floatBuf = solid("bar", "F");
+	const layout = layoutApi.openLayout({ dir: "row", children: [{ buf: one }, { buf: two }] }, { cover: "screen" });
+	frame();
+	const panes = layout.wins();
+	assert.equal(panes.length, 2, "the layout did not open its two panes");
+	// Another path closes the window the layout took the place of: its pane, and the place, are gone.
+	api.winClose(panes[0]);
+	frame();
+	// A body window stays for the log, and a float is the current window when the layout closes.
+	api.openWin(solid("side", "X"), false, { split: "right" });
+	frame();
+	const floatWin = api.openWin(floatBuf, true, { float: { anchor: "top-right", width: 6, height: 3 } });
+	frame();
+	assert.equal(api.getCurrentWin(), floatWin, "the float is not the current window");
+	layout.close();
+	assert.equal(winState().covers.size, 0, "the screen stayed taken");
+	assert.equal(floatWin.buf, floatBuf, "the log went into the float");
+	assert.ok(
+		api.listWins().some((win) => win.buf === api.sessionBuf() && win !== floatWin),
+		"the log came back in no window",
+	);
+});
+
+// ─────────────────── a layout that is refused over a covering one ───────────────────
+
+test("a refused covering layout leaves the one that holds the screen as it was", () => {
+	reset();
+	const one = solid("tree", "A");
+	const bar = solid("bar", "B");
+	const under = layoutApi.openLayout({ dir: "row", children: [{ buf: one }, { buf: bar }] }, { cover: "screen" });
+	frame();
+	const closed = [];
+	const off = api.on("WinClosed", (win) => closed.push(win));
+	// A dock buffer's component is already shown in its own window: the layout refuses it.
+	assert.throws(
+		() => layoutApi.openLayout({ dir: "row", children: [{ buf: api.statusBuf() }, { buf: one }] }, { cover: "screen" }),
+		/already shown in window/,
+		"a layout showing a dock buffer did not refuse",
+	);
+	assert.throws(
+		() => layoutApi.openLayout({ dir: "row", children: [{ buf: one, size: "101%" }] }, { cover: "screen" }),
+		/percentage/,
+		"a layout with a size over 100% did not refuse",
+	);
+	off();
+	assert.deepEqual(closed, [], "a refused layout closed a window");
+	assert.equal(winState().covers.size, 1, "a refused layout gave the screen back");
+	assert.deepEqual(under.wins().map((win) => win.buf), [one, bar], "a refused layout moved the standing panes");
+	// A layout showing the buffer the standing one keeps takes its place, as it did before.
+	const over = layoutApi.openLayout({ dir: "row", children: [{ buf: api.sessionBuf() }, { buf: bar }] }, { cover: "screen" });
+	frame();
+	assert.equal(winState().covers.size, 1, "the new covering layout did not take the screen");
+	assert.deepEqual(over.wins().map((win) => win.buf), [api.sessionBuf(), bar], "the new layout's panes are not the ones it asked for");
+	over.close();
+	assert.equal(winState().covers.size, 0, "the screen stayed taken");
+	assert.equal(api.listWins()[0].buf, api.sessionBuf(), "the log did not stay in its window");
+});
+
+test("a covering layout that leaves fullscreen inside a WinClosed listener leaves no window or token behind", () => {
+	reset();
+	layoutApi.openLayout({ dir: "row", children: [{ buf: solid("tree", "A") }, { buf: solid("bar", "B") }] }, { cover: "screen" });
+	frame();
+	// A listener that leaves fullscreen while another covering layout closes, as a teardown would.
+	const off = api.on("WinClosed", () => tui.setLayoutRoot(undefined));
+	assert.throws(
+		() => layoutApi.openLayout({ dir: "row", children: [{ buf: solid("tree", "C") }, { buf: solid("bar", "D") }] }, { cover: "screen" }),
+		/left fullscreen/,
+		"a layout built a tree with no mount",
+	);
+	off();
+	assert.equal(winState().covers.size, 0, "a screen token outlived the mount");
+	assert.deepEqual(api.listWins().map((win) => win.id), [1], "a window outlived fullscreen");
+	// Back in fullscreen, the tree is the log alone, as any leave leaves it.
+	tui.setLayoutRoot(root);
+	tui.setFocus(editor);
+	frame();
+	assert.equal(api.listWins()[0].buf, api.sessionBuf(), "the log is not the window that is left");
+});
+
+test("a covering layout that names a buffer a standing layout keeps open refuses before closing it", () => {
+	reset();
+	// The status window closes, so its buffer can go in the window the layout takes the place of:
+	// closing the layout then keeps the log's pane, the last window of the body.
+	api.winClose(api.listWins().find((win) => win.buf === api.statusBuf()));
+	frame();
+	const under = layoutApi.openLayout({ dir: "row", children: [{ buf: api.statusBuf() }, { buf: api.sessionBuf() }] }, { cover: "screen" });
+	frame();
+	const panes = under.wins();
+	assert.equal(panes.length, 2, "the layout did not open its two panes");
+	const closed = [];
+	const off = api.on("WinClosed", (win) => closed.push(win));
+	assert.throws(
+		() => layoutApi.openLayout({ dir: "col", children: [{ buf: solid("tree", "X") }, { buf: api.sessionBuf() }] }, { cover: "screen" }),
+		/already shown in window/,
+		"a layout named the log, which the standing layout keeps in a pane",
+	);
+	off();
+	assert.deepEqual(closed, [], "a refused layout closed a window");
+	assert.equal(winState().covers.size, 1, "a refused layout gave the screen back");
+	assert.deepEqual(under.wins().map((win) => win.buf), [api.statusBuf(), api.sessionBuf()], "a refused layout moved the standing panes");
+	under.close();
+	assert.equal(winState().covers.size, 0, "the screen stayed taken");
+});
+
 finish("windows-review");

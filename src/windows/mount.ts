@@ -31,7 +31,7 @@ import { componentRender, interactiveSwitchTuiMode, layoutMouseDispatch, overlay
 import { leftOfColumn, withoutImages } from "../ui/images.ts";
 import { attachFloats, detachFloats } from "./floats.ts";
 import { endingAt, runDown } from "./separator.ts";
-import { isFloat, type Mount, type Rect, type SeparatorRect, state } from "./state.ts";
+import { type CoverEntry, isFloat, type Mount, type Rect, type SeparatorRect, state } from "./state.ts";
 import { auto, componentOf, leaves, shared, splits, staleSeparators } from "./tree.ts";
 import { PROMPT_CONTEXT, SESSION_CONTEXT } from "./types.ts";
 import type { Window } from "./types.ts";
@@ -239,12 +239,12 @@ function covering(): boolean {
 
 /**
  * Take pi's whole screen for a layout: the tree gets the dock's rows too, until the token comes
- * back to `releaseScreen`. `close` closes the layout that holds it: the screen holds one covering
- * layout, so the next one to take it closes the last.
+ * back to `releaseScreen`. The hold's `close` closes the layout that holds it: the screen holds
+ * one covering layout, so the next one to take it closes the last.
  */
-export function takeScreen(close: () => void): object {
+export function takeScreen(hold: CoverEntry): object {
 	const token = {};
-	state().covers.set(token, close);
+	state().covers.set(token, hold);
 	coverChanged();
 	return token;
 }
@@ -268,7 +268,7 @@ function coverChanged(): void {
 
 /** Close every layout that holds the screen, before another one takes it. */
 export function closeCovering(): void {
-	for (const close of [...state().covers.values()]) close();
+	for (const hold of [...state().covers.values()]) hold.close();
 }
 
 /** Give the screen back: false when this layout had already given it, as leaving fullscreen does. */

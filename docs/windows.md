@@ -62,7 +62,7 @@ one layout's `separators` option.
 | `bufRedraw(buf)` | void | invalidates every window on it and requests a frame; throws for a buffer that is not open |
 | `bufDelete(buf)` | void | closes the windows that showed it; the last window outside the dock stays and shows the session buffer; refused for a buffer whose `owner` is `"pi"`: the session buffer, `status`, `prompt` and `footer` |
 | `openWin(buf, enter, config)` | `Win` | `config.split` for a split in the tree, `config.float` for a float; `enter` defaults to `true`; a split throws outside fullscreen, a float needs no mount |
-| `winClose(win)` | boolean | `false` for the last window outside the dock, which never closes; a dock window still closes; a float always closes |
+| `winClose(win)` | boolean | `false` for the last window in the tree, which never closes, and a float does not stand in for it; a dock window still closes; a float always closes |
 | `winSetBuf(win, buf)` | void | the old buffer stays, hidden; throws outside fullscreen unless the window is a float |
 | `setCurrentWin(win)` | void | gives the window's buffer's context pi's focus; throws for a closed window or an unregistered context |
 | `getCurrentWin()` | `Win \| undefined` | |
@@ -72,7 +72,7 @@ one layout's `separators` option.
 | `holdPrompt(owner)` (`neo.windows`) | `() => void` | holds the prompt window at 0 rows while pi's editor keeps focus; the release is idempotent, calls with the same owner keep one hold, and different owners stack |
 | `listWins()` | `Win[]` | layout order: left to right, top to bottom |
 | `winScroll(win, lines)` | void | negative is up; each window keeps its own scroll; throws outside fullscreen; does nothing for a component buffer whose component is not a `ScrollView` |
-| `winMove(win, { split, win? })` | `Win` | beside `config.win`, else the far edge at full height or width; throws outside fullscreen |
+| `winMove(win, { split, win? })` | `Win` | beside `config.win`, else the far edge at full height or width, and a window alone in the tree stays where it is; throws outside fullscreen |
 | `winSetConfig(win, { focusable, float })` | void | modelled on `nvim_win_set_config`; see [Focusable windows](#focusable-windows) and [Float windows](#float-windows) |
 
 `openWin` puts the new window on the side `config.split` names, taking half of the
@@ -367,12 +367,15 @@ buffer's context back on pi's focus.
   children share what is left evenly (`src/windows/size.ts`).
 - `focus(buf)` throws when this layout shows no window on that buffer.
 - `close()` closes the layout's windows, keeps its buffers, and puts the buffer the place had
-  back. Closing twice changes nothing.
+  back in a tree window, never in a float. Closing twice changes nothing.
 - A covering layout puts that buffer back, and gives the screen back, when its last window
   closes by another path, such as `ctrl+w c`, `ctrl+w o` or `bufDelete`.
 - `openLayout` refuses a spec with an unknown buffer, an unregistered context, a bad size, a
   node without children, a component buffer in two panes, or one that another window shows. The
-  session buffer is a component buffer.
+  session buffer is a component buffer. Every check runs before a covering layout closes the one
+  that holds the screen, so a refused layout changes nothing: the panes that standing layout
+  closes count as free, and the buffer it puts back counts as taken unless this layout takes the
+  window it puts it back in.
 - After opening, the windows are ordinary windows: `ctrl+w` moves and resizes them,
   `winMove` re-places one, and `winClose` closes one.
 
@@ -602,7 +605,7 @@ them, and `neo-pi.json` rebinds them like any other key (`src/windows/keys.ts`).
 | --- | --- | --- |
 | `h`, `j`, `k`, `l` | `win.left`, `win.down`, `win.up`, `win.right` | move to the window on that side, by its place on the painted frame, skipping a window that is not focusable |
 | `w` | `win.cycle` | the next window in layout order, wrapping, skipping a window that is not focusable |
-| `c` | `win.close` | close this window; at the last window outside the dock, a warning |
+| `c` | `win.close` | close this window; at the last window in the tree, a warning |
 | `o` | `win.only` | close every other window except the dock windows, the `msg` window and the floats |
 | `=` | `win.equal` | give every split's children an equal share; edge children keep their size |
 | `<`, `>` | `win.shrinkWidth`, `win.growWidth` | one column narrower or wider |

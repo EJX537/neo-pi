@@ -2731,4 +2731,52 @@ test("frameRect reads the frame being drawn over a stale currentLayout", () => {
 	}
 });
 
+// ─────────────────── a move or close of the only window in the tree ───────────────────
+
+test("a move of the only window in the tree leaves the tree standing, with or without a float", () => {
+	reset();
+	// Closing the dock's windows is ordinary: the log is the whole tree then.
+	for (const win of api.listWins().filter(isDock)) api.winClose(win);
+	frame();
+	assert.deepEqual(treeWins().map((win) => win.id), [1], "the log is not the only window in the tree");
+	// `ctrl+w` opens the hint float while the sequence is pending, and a float is no place in the tree.
+	ctrlW("H");
+	assert.ok(winState().tree !== undefined, "ctrl+w H left the tree with no window");
+	assert.deepEqual(treeWins().map((win) => win.id), [1], "ctrl+w H closed or duplicated the only window");
+	assert.deepEqual(floatWins(), [], "the hint float stayed behind");
+	// The tree still holds its window: a split finds the place it takes.
+	open(solid("tree", "T"), true, { split: "right" });
+	assert.equal(ownWins().length, 2, "a split after the move found no window to open beside");
+	// A caller's float does not stand in for a second window either.
+	reset();
+	for (const win of api.listWins().filter(isDock)) api.winClose(win);
+	frame();
+	const float = open(solid("side", "F"), false, { float: { anchor: "top-right", width: 4, height: 2 } });
+	windowApi.winMove(treeWins()[0], { split: "left" });
+	assert.ok(winState().tree !== undefined, "winMove left the tree with no window");
+	assert.deepEqual(treeWins().map((win) => win.id), [1], "winMove closed or duplicated the only window in the tree");
+	assert.ok(floatWins().includes(float), "winMove closed the float");
+});
+
+test("the last window in the tree does not close while a float is open", () => {
+	reset();
+	for (const win of api.listWins().filter(isDock)) api.winClose(win);
+	frame();
+	const float = open(solid("side", "F"), false, { float: { anchor: "top-right", width: 4, height: 2 } });
+	// The log alone in the tree shows pi's status view, which the body guard does not count.
+	api.winSetBuf(treeWins()[0], api.statusBuf());
+	frame();
+	assert.equal(api.winClose(treeWins()[0]), false, "the only window in the tree closed while a float stayed open");
+	assert.ok(winState().tree !== undefined, "the refused close took the tree away");
+	assert.equal(api.getCurrentWin()?.id, 1, "the refused close lost the current window");
+	assert.ok(floatWins().includes(float), "the refused close closed the float");
+	// The same through ctrl+w c: the key warns, and nothing moves.
+	api.setCurrentWin(treeWins()[0]);
+	notes.length = 0;
+	ctrlW("c");
+	assert.ok(winState().tree !== undefined, "ctrl+w c took the tree away");
+	assert.equal(api.getCurrentWin()?.id, 1, "ctrl+w c lost the current window");
+	assert.ok(notes.some((note) => note.includes("the last window cannot close")), "ctrl+w c did not warn about the last window");
+});
+
 finish("neo-pi windows");

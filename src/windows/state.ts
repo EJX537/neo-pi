@@ -76,6 +76,22 @@ export interface FloatEntry {
 	hidden?: boolean;
 }
 
+/**
+ * A layout's hold on the whole screen: how to close it, and what closing it takes away and puts back.
+ * The next covering layout checks itself against these before it closes this one.
+ */
+export interface CoverEntry {
+	close(): void;
+	/** The windows its close closes, as `closingOf` finds them: its panes but the one it keeps, and
+	 * the ones the last-window guards keep open count as staying. */
+	leaving(): Window[];
+	/**
+	 * The window the layout keeps, with the buffer its close puts back there instead of that window's
+	 * own. Unset for a hold stored before it named these.
+	 */
+	keeps?: { win: Window; buf: Buf };
+}
+
 export interface State {
 	bufs: Map<number, Buf>;
 	wins: Map<number, Window>;
@@ -110,10 +126,10 @@ export interface State {
 	/** Listeners told when a covering layout takes or gives back the screen. */
 	coverListeners: Set<() => void>;
 	/**
-	 * The layouts that took the whole screen (`cover: "screen"`): each one's token, and the way to
-	 * close it. A new covering layout closes the ones here first.
+	 * The layouts that took the whole screen (`cover: "screen"`): each one's token, and its hold. A
+	 * new covering layout closes the ones here first.
 	 */
-	covers: Map<object, () => void>;
+	covers: Map<object, CoverEntry>;
 	/**
 	 * The owners that hold the prompt's rows out of the dock (`holdPrompt`). It lives with the tree,
 	 * so it survives a `/reload`: a consumer that holds again under the same owner keeps one hold,
@@ -136,6 +152,12 @@ export function state(): State {
 	if (s.session.kind === undefined) migrate(s);
 	// A state stored before owner holds keeps its tree: give it the set in place.
 	if (!(s.promptHolds instanceof Set)) s.promptHolds = new Set<string>();
+	// A screen hold stored before it named its windows keeps the close function alone.
+	for (const [token, hold] of s.covers) {
+		if (typeof hold !== "function") continue;
+		const close = hold as unknown as () => void;
+		s.covers.set(token, { close, leaving: () => [] });
+	}
 	return s;
 }
 

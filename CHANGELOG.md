@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+- `winMove` without a target on the only window in the tree leaves it where it is. A float in the
+  list, such as the hint float `ctrl+w` opens, let it unseat that window and leave the tree with no
+  window at all.
+- `winClose` refuses to close the last window in the tree while a float is open, instead of
+  closing it and throwing, and the window that takes the cursor is always one that is still open.
+- `layout.close()` puts the log back in a tree window when a float is the current window, and a
+  failed restore no longer keeps the screen covered.
+- A refused `openLayout` changes nothing: its checks run before a covering layout closes the one
+  holding the screen, and a listener that leaves fullscreen inside that close leaves no window or
+  screen token behind.
+- Two model-based suites: `tests/model-windows.mjs` checks the window state's invariants over
+  random sequences of api calls, and `tests/model-keys.mjs` walks every reachable state of the key
+  cursor.
+
 ## 0.1.5
 
 - **pi 1.12.0.** `piVersions.max` is 1.12.0, and the dev dependencies pin 1.12.0. No code or api
