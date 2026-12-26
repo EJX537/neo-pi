@@ -86,10 +86,11 @@ export interface CoverEntry {
 	 * the ones the last-window guards keep open count as staying. */
 	leaving(): Window[];
 	/**
-	 * The window the layout keeps, with the buffer its close puts back there instead of that window's
-	 * own. Unset for a hold stored before it named these.
+	 * The buffer its close puts back, and the window it puts it in, read when asked: closing a pane
+	 * moves that place. No window when the close opens a new one. Unset for a hold stored before it
+	 * named these.
 	 */
-	keeps?: { win: Window; buf: Buf };
+	restores?(): { win: Window | undefined; buf: Buf };
 }
 
 export interface State {

@@ -55,8 +55,6 @@ export function openLayout(spec: LayoutSpec, options: LayoutOptions = {}): Layou
 	const components = panes.map((pane) => pane.buf).filter((buf) => buf.kind === "component");
 	const twice = components.find((buf, index) => components.indexOf(buf) !== index);
 	if (twice) throw new Error(`neo-pi windows: a layout shows component buffer ${twice.id} in one window`);
-	const target = options.win ? requireWin(options.win) : defaultTarget();
-	if (!target) throw new Error("neo-pi windows: there is no window for the layout to take the place of");
 	// One layout covers the screen at a time: the last one closes, and the log is back before this
 	// one takes its place. Its owner sees the panes go through `WinClosed`. Every check runs before
 	// that close, so a refused layout changes nothing, and on the windows the close leaves: the
@@ -64,31 +62,35 @@ export function openLayout(spec: LayoutSpec, options: LayoutOptions = {}): Layou
 	// this layout takes the window that holds it.
 	const standing = options.cover === "screen" ? [...s.covers.values()] : [];
 	const leaving = new Set(standing.flatMap((hold) => hold.leaving()));
-	const checkComponents = (): void => {
+	const returning = standing.flatMap((hold) => hold.restores?.() ?? []);
+	const place = options.win ? requireWin(options.win) : defaultTarget(returning);
+	if (!place) throw new Error("neo-pi windows: there is no window for the layout to take the place of");
+	const checkShown = (taken: Window): void => {
 		for (const buf of components) {
-			const shown = [...s.wins.values()].find((win) => win !== target && win.buf === buf && !leaving.has(win));
+			const shown = [...s.wins.values()].find((win) => win !== taken && win.buf === buf && !leaving.has(win));
 			if (shown) throw new Error(`neo-pi windows: buffer ${buf.id} holds a component, which is already shown in window ${shown.id}`);
-			for (const hold of standing) {
-				if (hold.keeps?.buf !== buf) continue;
-				const kept = hold.keeps.win;
-				const inTarget = s.wins.get(target.id) === target && target.buf === buf;
-				if (!inTarget && (kept !== target || s.wins.get(kept.id) !== kept)) {
-					throw new Error(`neo-pi windows: buffer ${buf.id} holds a component, which the layout covering the screen puts back in window ${kept.id}`);
-				}
-			}
 		}
 	};
-	checkComponents();
-	const targetNode = nodeOf(target);
-	if (!targetNode || leaving.has(target)) throw new Error(`neo-pi windows: window ${target.id} is not in the layout`);
+	checkShown(place);
+	const conflict = returning.find((back) => back.win !== place && components.some((buf) => buf === back.buf));
+	if (conflict) {
+		const where = conflict.win ? `window ${conflict.win.id}` : "a new window";
+		throw new Error(`neo-pi windows: buffer ${conflict.buf.id} holds a component, which the layout covering the screen puts back in ${where}`);
+	}
+	if (!nodeOf(place) || leaving.has(place)) throw new Error(`neo-pi windows: window ${place.id} is not in the layout`);
 	if (options.cover === "screen") closeCovering();
 	// A listener the close ran may have left fullscreen or closed the window this layout takes:
 	// nothing is built then, so no window or screen token is left behind.
 	if (state().mount !== mount) throw new Error("neo-pi windows: pi left fullscreen while the layout opened");
-	if (nodeOf(target) !== targetNode) throw new Error(`neo-pi windows: window ${target.id} is not in the layout`);
-	// A hold stored before it named its panes and its buffer leaves the check half blind: run it
-	// again on the state the standing layouts left, still before the build.
-	if (standing.some((hold) => hold.keeps === undefined)) checkComponents();
+	// The log is back by now, so the default place is read again where the close really put it. A
+	// close that leaves no window on the log leaves the place found before it.
+	const again = options.win ? undefined : defaultTarget();
+	const target = again !== undefined && nodeOf(again) !== undefined ? again : place;
+	const targetNode = nodeOf(target);
+	if (!targetNode) throw new Error(`neo-pi windows: window ${target.id} is not in the layout`);
+	// A listener, or a hold stored before it named its buffer, can leave a component shown elsewhere:
+	// check again on the state the standing layouts left, still before the build.
+	if (standing.length > 0) checkShown(target);
 	// The standing layout put its buffer back in the window this one takes: that is the buffer this
 	// layout puts back in turn.
 	const restore = target.buf;
@@ -150,12 +152,26 @@ export function openLayout(spec: LayoutSpec, options: LayoutOptions = {}): Layou
 		s.tree = root;
 	}
 	targetNode.parent = undefined;
+	/** The windows `close` closes, but the ones the last-window guards keep. */
+	const closingPanes = (): Window[] => closingOf(windows.filter((win) => win !== target && s.wins.get(win.id) === win));
+	/** The window the layout's buffer comes back in once `gone` have closed: the one showing it, if any. */
+	const homeOf = (gone: ReadonlySet<Window>): Window | undefined => {
+		const open = [...s.wins.values()].filter((win) => !gone.has(win));
+		const body = (win: Window) => !isFloat(win) && isBodyBuf(win.buf);
+		return (
+			open.find((win) => win.buf === restore) ??
+			open.find((win) => win === target) ??
+			windows.find((win) => open.includes(win)) ??
+			open.find((win) => win === s.current && body(win)) ??
+			open.find(body)
+		);
+	};
 	const cover =
 		options.cover === "screen"
 			? takeScreen({
 					close: () => close(),
-					leaving: () => closingOf(windows.filter((win) => win !== target && s.wins.get(win.id) === win)),
-					keeps: { win: target, buf: restore },
+					leaving: () => closingPanes(),
+					restores: () => ({ win: homeOf(new Set(closingPanes())), buf: restore }),
 				})
 			: undefined;
 
@@ -174,14 +190,7 @@ export function openLayout(spec: LayoutSpec, options: LayoutOptions = {}): Layou
 	 */
 	const restoreHome = (): void => {
 		if (!s.mount || !listBufs().includes(restore)) return;
-		const open = [...s.wins.values()];
-		if (open.some((win) => win.buf === restore)) return;
-		const body = (win: Win | undefined) => (win !== undefined && !isFloat(win) && isBodyBuf(win.buf) ? win : undefined);
-		const home =
-			(s.wins.get(target.id) === target ? target : undefined) ??
-			windows.find((win) => s.wins.get(win.id) === win) ??
-			body(s.current) ??
-			open.find((win) => !isFloat(win) && isBodyBuf(win.buf));
+		const home = homeOf(new Set());
 		if (home === undefined) openAtBodyTop(restore);
 		else if (home.buf !== restore) winSetBuf(home, restore);
 	};
@@ -295,9 +304,11 @@ function growerIndex(children: readonly LayoutSpec[]): number {
  * The window a layout takes the place of: the session window, else a live window on the session
  * log, when the session window closed and another window took the log back.
  */
-function defaultTarget(): Window | undefined {
+function defaultTarget(returning: readonly { win: Window | undefined; buf: Buf }[] = []): Window | undefined {
 	const s = state();
 	if (s.sessionWin !== undefined && nodeOf(s.sessionWin) !== undefined) return s.sessionWin;
+	const back = returning.find((each) => each.buf === s.session)?.win;
+	if (back !== undefined) return back;
 	return [...s.wins.values()].find((win) => win.buf === s.session && nodeOf(win) !== undefined) ?? s.sessionWin;
 }
 

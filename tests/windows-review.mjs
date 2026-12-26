@@ -448,4 +448,38 @@ test("a covering layout that names a buffer a standing layout keeps open refuses
 	assert.equal(winState().covers.size, 0, "the screen stayed taken");
 });
 
+test("a covering layout takes the place of a standing one whose log lives in another window", () => {
+	reset();
+	const win = api.openWin(solid("tree", "T"), true, { split: "right" });
+	frame();
+	api.winClose(api.listWins().find((each) => each.buf === api.sessionBuf()));
+	api.winSetBuf(win, api.sessionBuf());
+	frame();
+	layoutApi.openLayout({ dir: "row", children: [{ buf: solid("tree", "A") }, { buf: solid("bar", "B") }] }, { cover: "screen" });
+	frame();
+	const pane = solid("tree", "C");
+	const over = layoutApi.openLayout({ dir: "row", children: [{ buf: pane }, { buf: solid("bar", "D") }] }, { cover: "screen" });
+	frame();
+	assert.equal(over.wins()[0], win, "the new layout did not take the window that held the log");
+	assert.equal(winState().covers.size, 1, "one layout does not hold the screen");
+	over.close();
+	assert.equal(win.buf, api.sessionBuf(), "the log did not come back in its window");
+});
+
+test("a covering layout takes the place of a standing one whose first pane was closed", () => {
+	for (const panes of [() => [{ buf: solid("tree", "C") }], () => [{ buf: api.sessionBuf() }, { buf: solid("bar", "D") }]]) {
+		reset();
+		const under = layoutApi.openLayout({ dir: "row", children: [{ buf: solid("tree", "A") }, { buf: solid("bar", "B") }] }, { cover: "screen" });
+		frame();
+		assert.equal(api.winClose(under.wins()[0]), true, "the first pane did not close");
+		frame();
+		const over = layoutApi.openLayout({ dir: "row", children: panes() }, { cover: "screen" });
+		frame();
+		assert.equal(winState().covers.size, 1, "one layout does not hold the screen");
+		over.close();
+		assert.equal(winState().covers.size, 0, "the screen stayed taken");
+		assert.equal(api.listWins().filter((each) => each.buf === api.sessionBuf()).length, 1, "the log is not back in one window");
+	}
+});
+
 finish("windows-review");
