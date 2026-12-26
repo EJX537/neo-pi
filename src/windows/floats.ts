@@ -153,7 +153,8 @@ function enter(win: Win): void {
 
 /**
  * The overlay options of a float: its placement read fresh every frame, so `layout` and a terminal
- * resize take effect on the next one, and `nonCapturing` for a float that `ctrl+w` passes over.
+ * resize take effect on the next one, and `nonCapturing` for a float that does not hold pi-tui's
+ * focus.
  */
 function overlayOptions(entry: FloatEntry, tui: TuiAltScreen): OverlayOptions {
 	const field = <K extends keyof FloatPlacement>(key: K): FloatPlacement[K] | undefined => {
@@ -198,9 +199,12 @@ function overlayOptions(entry: FloatEntry, tui: TuiAltScreen): OverlayOptions {
 			}
 			return shown;
 		},
-		// Read again whenever pi-tui asks, so `winSetConfig` can turn `ctrl+w` cycling on and off.
+		// Read again whenever pi-tui asks, so `winSetConfig` can turn `ctrl+w` cycling on and off. A
+		// float that is not the current window never takes pi-tui's focus either: when another overlay
+		// that held it closes (the transcript search), pi-tui hands the focus to the topmost capturing
+		// overlay, and a float the user did not enter must not be that one.
 		get nonCapturing() {
-			return entry.win.focusable === false;
+			return entry.win.focusable === false || state().current !== entry.win;
 		},
 	};
 }

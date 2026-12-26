@@ -250,8 +250,9 @@ regular mode.
   `enter`, makes its buffer's context current and gives pi-tui's focus to its overlay, so
   neo-pi's keymap routes its keys and unbound keys go to the context surface's `unbound` hook.
   Leaving it for another window takes pi-tui's focus back. A float is `nonCapturing` when it is
-  not focusable, and never takes focus. A float whose `layout` hides it when it becomes current
-  takes pi-tui's focus on the frame it shows.
+  not focusable or not the current window, so it never takes focus: when another overlay that
+  held pi-tui's focus closes, the focus does not land on it. A float whose `layout` hides it when
+  it becomes current takes pi-tui's focus on the frame it shows.
 - **Mouse.** The buffer's `mouse` hook gets the events pi routes to the overlay, in the float's
   own cells: `x` and `y` count from its top-left, and `row` equals `y`. A `press` the hook takes
   makes a focusable float current. A component buffer's component gets the same events through

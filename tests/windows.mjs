@@ -2160,6 +2160,26 @@ test("ctrl+w w visits a focusable float and ctrl+w h, j, k and l pass it over", 
 	assert.equal(api.getCurrentWin().id, quiet.id, "setCurrentWin did not reach a float that is not focusable");
 });
 
+test("closing a capturing overlay gives pi-tui's focus back to the prompt, not to a float that is not current", () => {
+	reset();
+	// The timeline pane as its extension opens it: a focusable float that is nobody's current window.
+	const rail = api.openWin(solid("bar", "R"), false, { float: { anchor: "top-right", width: 2, height: 2 } });
+	frame();
+	assert.equal(api.getCurrentWin().id, 1, "the float became the current window");
+	assert.ok(tui.getFocusedComponent() === editor, "a float that is not current took pi-tui's focus");
+	// pi-tui's transcript search: a capturing overlay that takes the keys and closes on its own.
+	const box = { render: () => ["SEARCH"], handleInput() {}, invalidate() {} };
+	const search = tui.showOverlay(box, { anchor: "top-right", width: 8 });
+	assert.equal(tui.getFocusedComponent(), box, "the search overlay did not take pi-tui's focus");
+	search.hide();
+	assert.ok(tui.getFocusedComponent() === editor, "closing the overlay handed pi-tui's focus to a float that is not current");
+	const routed = listener("j");
+	assert.equal(routed?.consume, true, "a key reached the float instead of the session after the overlay closed");
+	frame();
+	assert.equal(api.getCurrentWin().id, 1, "the key landed in the float's window");
+	assert.equal(floatRect(rail).width, 2, "the float is not where it was opened");
+});
+
 test("entering a focusable float routes its context's keys, and leaving it gives pi-tui's focus back", () => {
 	reset();
 	const ran = [];

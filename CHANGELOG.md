@@ -12,6 +12,8 @@
 - A refused `openLayout` changes nothing: its checks run before a covering layout closes the one
   holding the screen, and a listener that leaves fullscreen inside that close leaves no window or
   screen token behind.
+- A float that is not the current window no longer takes pi-tui's focus when a capturing overlay
+  that held it closes, such as the transcript search: its keys keep reaching the prompt.
 - Two model-based suites: `tests/model-windows.mjs` checks the window state's invariants over
   random sequences of api calls, and `tests/model-keys.mjs` walks every reachable state of the key
   cursor.
