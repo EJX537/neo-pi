@@ -72,7 +72,7 @@ extension on its own still has the api a real process would have.
 
 ## Unstable areas
 
-neo-pi is at 0.1.4, and any release may break the api. These areas are unstable:
+neo-pi is at 0.1.6, and any release may break the api. These areas are unstable:
 
 - **`windows`** and its types (`Buf`, `LineBuf`, `ComponentBuf`, `Win`, `OpenConfig`,
   `FloatConfig`, `Layout`): the buffer types, the float options and the built-in buffers.

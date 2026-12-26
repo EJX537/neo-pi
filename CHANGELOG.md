@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.1.6
+
+The api does not change.
 
 - `winMove` without a target on the only window in the tree leaves it where it is. A float in the
   list, such as the hint float `ctrl+w` opens, let it unseat that window and leave the tree with no
