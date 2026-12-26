@@ -417,6 +417,7 @@ install under `~/.pi/agent/install/releases/<version>/node_modules`.
 | --- | --- |
 | `boundary` | the import rules above |
 | `core` | `core/`: layering, `null` masks, aliases, the scope chain, conflicts, the cursor; no pi |
+| `model-keys` | an exhaustive walk of the key cursor's reachable states, against the invariants of `docs/keys.md` |
 | `config` | `neo-pi.json` and `neo-pi.ts`: layers, reserved names, a byte-order mark |
 | `client` | the client: constants, the queue, forwarding |
 | `keys`, `keys-review` | host and defaults: contexts at pi's editor, leader, escape, swallowing, overlays, the caret |
@@ -431,6 +432,7 @@ install under `~/.pi/agent/install/releases/<version>/node_modules`.
 | `render` | the host against a renderer pi builds later, and a session that starts in regular mode |
 | `blocks`, `tables` | the block hook and splitter order; tables as cells |
 | `windows`, `windows-late`, `windows-review` | buffers, splits, floats, layouts, `ctrl+w`, leaving fullscreen, a load after pi mounted |
+| `model-windows` | seeded random sequences of the window api's calls: the state invariants after each call, and that a call which throws leaves the state unchanged (`PI_MODEL_SEEDS`, `PI_MODEL_STEPS` set the search) |
 | `notices` | `neo.notify`, the notices float and window, the history |
 | `preview` | the session preview and its cache |
 | `patch` | `src/patch` itself: order, replacement, disposal, errors |
