@@ -907,9 +907,13 @@ export function requireBuf(buf: Buf, where?: string): void {
 	throw new Error(`neo-pi windows: ${at}`);
 }
 
-/** `buf` as the buffer whose context is registered, or a throw. `where` says the same as in `requireBuf`. */
+/**
+ * `buf` as the buffer whose context is registered, or a throw. `where` says the same as in `requireBuf`.
+ * pi's own buffers always pass: at `session_shutdown` their contexts go before the extensions that load
+ * after neo-pi close their views, and the log must still come back.
+ */
 export function requireContext(buf: Buf, where?: string): void {
-	if (registry().contexts.has(buf.context)) return;
+	if (buf.owner === "pi" || registry().contexts.has(buf.context)) return;
 	const at =
 		where === undefined
 			? `buffer ${buf.id} names context "${buf.context}", which is not registered`

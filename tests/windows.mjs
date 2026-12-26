@@ -30,6 +30,8 @@ const { neo } = await jiti.import(new URL("../src/api/neo.ts", import.meta.url).
 // Not exported from the package yet: load the modules by path, as an extension would by name.
 const windowApi = await jiti.import(new URL("../src/windows/windows.ts", import.meta.url).pathname);
 const bufferApi = await jiti.import(new URL("../src/windows/buffers.ts", import.meta.url).pathname);
+const { registry } = await jiti.import(new URL("../src/core/registry.ts", import.meta.url).pathname);
+const { surfaces } = await jiti.import(new URL("../src/host/surfaces.ts", import.meta.url).pathname);
 const layoutApi = await jiti.import(new URL("../src/windows/layout.ts", import.meta.url).pathname);
 const mountApi = await jiti.import(new URL("../src/windows/mount.ts", import.meta.url).pathname);
 const rendererStart = await jiti.import(new URL("../src/host/renderer.ts", import.meta.url).pathname);
@@ -1236,6 +1238,29 @@ test("a covering layout takes every row of the screen, and the dock comes back w
 	assert.ok(frame().at(-1).includes("prompt"), "the dock did not come back with the log");
 	assert.match(screen(), /message 0/);
 	assert.equal(tui.layoutRoot, treeRoot(), "pi's root is not the tree's own stack after the cover closed");
+});
+
+test("the log comes back also after the host and the contexts of pi's buffers are gone, as at session_shutdown", () => {
+	const { contexts } = registry();
+	const session = contexts.get("session");
+	const host = surfaces().api;
+	for (const leave of [(layout) => layout.close(), (_layout, buf) => api.bufDelete(buf)]) {
+		reset();
+		frame();
+		const tree = solid("tree", "T");
+		const layout = layoutApi.openLayout({ buf: tree });
+		contexts.delete("session");
+		surfaces().api = undefined;
+		try {
+			leave(layout, tree);
+		} finally {
+			contexts.set("session", session);
+			surfaces().api = host;
+		}
+		frame();
+		assert.match(screen(), /message 0/);
+		assert.ok(!/T{20}/.test(screen()), "the layout's buffer still shows");
+	}
 });
 
 test("i in a covering layout does nothing unless its context binds the prompt", () => {

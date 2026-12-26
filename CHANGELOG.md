@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- A layout, and the last window of a deleted buffer, give the log its window back at
+  `session_shutdown` also after neo-pi's own contexts are gone. Quitting or reloading pi with an
+  extension's view open printed "the layout could not put its buffer back", and after a reload the
+  view kept the window.
+
 ## 0.1.6
 
 The api does not change.
