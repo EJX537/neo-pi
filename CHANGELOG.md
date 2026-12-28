@@ -6,6 +6,8 @@
   `session_shutdown` also after neo-pi's own contexts are gone. Quitting or reloading pi with an
   extension's view open printed "the layout could not put its buffer back", and after a reload the
   view kept the window.
+- The log no longer keeps rows the dock needs when the terminal gets shorter after `ctrl+w =` or a
+  resize of its windows. The blank row above the prompt disappeared, and stayed gone.
 
 ## 0.1.6
 

@@ -17,7 +17,11 @@ import { Separator } from "./separator.ts";
 import { isDockBuf, state } from "./state.ts";
 import type { Dir, Node, Sizing, SplitNode, Window, WinNode } from "./types.ts";
 
-/** A child that shares its split evenly with its siblings. */
+/**
+ * A child that takes whatever its siblings leave, and an even part of it when several do. Its basis
+ * is 0 and never its last painted cells: pi would count those as needed once the split gets shorter,
+ * and shrink the dock's one-row windows to nothing to keep them.
+ */
 export const shared = (): Sizing => ({ basis: 0, grow: 1, shrink: 1, minSize: 1 });
 
 /**
@@ -25,9 +29,6 @@ export const shared = (): Sizing => ({ basis: 0, grow: 1, shrink: 1, minSize: 1 
  * the split goes to the child that grows.
  */
 export const fixed = (size: number): Sizing => ({ basis: Math.max(1, Math.floor(size)), grow: 0, shrink: 0, minSize: 1 });
-
-/** A child `size` long that takes whatever its siblings leave, and gives it back when they need it. */
-export const growing = (size: number): Sizing => ({ basis: Math.max(1, Math.floor(size)), grow: 1, shrink: 1, minSize: 1 });
 
 /**
  * A child as long as its content draws, and never shorter than `minSize`: pi's dock entries. It gives
@@ -55,8 +56,7 @@ export function regrow(split: SplitNode): void {
 	const body = split.children.filter((child) => !isEdge(child, split));
 	const last = body.at(-1);
 	if (last === undefined || body.some((child) => child.sizing.grow > 0)) return;
-	const basis = typeof last.sizing.basis === "number" ? last.sizing.basis : 1;
-	last.sizing = growing(basis);
+	last.sizing = shared();
 }
 
 export function winNode(win: Window, sizing: Sizing = shared()): WinNode {

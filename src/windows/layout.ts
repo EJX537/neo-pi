@@ -19,7 +19,7 @@ import { on } from "./events.ts";
 import { closeCovering, releaseScreen, takeScreen } from "./mount.ts";
 import { perChild, requireSize, sizeIn } from "./size.ts";
 import { isBodyBuf, isFloat, type Mount, state } from "./state.ts";
-import { fixed, growing, resync, shared, splitNode, syncStack, winNode } from "./tree.ts";
+import { fixed, resync, shared, splitNode, syncStack, winNode } from "./tree.ts";
 import type {
 	Buf,
 	Dir,
@@ -118,7 +118,7 @@ export function openLayout(spec: LayoutSpec, options: LayoutOptions = {}): Layou
 		const along = dir === "row" ? box.width : box.height;
 		// A pane that grows takes what the others leave; one that names its cells keeps them, so a
 		// resize of the screen or a dock that comes back moves no cell of it.
-		const sizing = along === undefined ? shared() : grows ? growing(along) : fixed(along);
+		const sizing = along === undefined || grows ? shared() : fixed(along);
 		if (!("children" in pane)) return winNode(windowFor(pane, box), sizing);
 		const extents = distribute(pane.children, pane.dir === "row" ? box.width : box.height, seps);
 		// The last child that names no size takes what the others leave, and the rounding with it;

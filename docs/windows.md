@@ -25,7 +25,7 @@ buffers](#the-built-in-buffers) and [Float windows](#float-windows).
 | `src/windows/layout.ts` | `openLayout`: the spec, its sizes, and the handle that closes it |
 | `src/windows/mount.ts` | the six pi patches (see [Leaving fullscreen](#leaving-fullscreen)), `takeScreen` and `releaseScreen`, `adopt` and `leave`, `holdPrompt`, and the dock decision |
 | `src/windows/pane.ts` | one window's view of a line buffer: the height, the width guard, the mouse hook |
-| `src/windows/tree.ts`, `src/windows/separator.ts` | the `HStack`/`VStack` tree, the sizing helpers (`shared`, `fixed`, `growing`, and `auto`), and the cells drawn between windows |
+| `src/windows/tree.ts`, `src/windows/separator.ts` | the `HStack`/`VStack` tree, the sizing helpers (`shared`, `fixed`, and `auto`), and the cells drawn between windows |
 | `src/windows/keys.ts` | `windowBindings` and `windowCommands`: the `ctrl+w` keys |
 | `src/windows/events.ts`, `src/windows/size.ts` | `on` and `emit`; reading a size in cells or as a percentage |
 | `src/windows/state.ts` | the state, on `globalThis` under `Symbol.for("pi.neo-pi.windows.v3")`; the tiled tree and the ordered list of floats |

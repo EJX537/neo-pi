@@ -688,6 +688,28 @@ test("a terminal resize keeps a sized window's cells and moves the window that g
 	assert.equal(api.listWins()[0], win, "the left window is not the first one");
 });
 
+test("a shorter terminal takes rows from the log, not from the dock's one-row windows, after ctrl+w =", () => {
+	reset();
+	const gap = new piTui.Spacer(1);
+	widgetsAboveSlot.addChild(gap);
+	try {
+		tui.requestRender(true);
+		frame();
+		const status = winOn(api.statusBuf());
+		assert.equal(heightOf(status), 1, "the status window did not draw the spacer");
+		ctrlW("=");
+		terminal.rows = ROWS - 5;
+		tui.requestRender(true);
+		frame();
+		assert.equal(heightOf(status), 1, "the log kept rows the status window needed");
+	} finally {
+		terminal.rows = ROWS;
+		widgetsAboveSlot.removeChild(gap);
+		tui.requestRender(true);
+		frame();
+	}
+});
+
 test("closing a window leaves its buffer open", () => {
 	reset();
 	const tree = solid("tree", "T");

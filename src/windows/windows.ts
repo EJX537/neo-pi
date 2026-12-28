@@ -19,7 +19,7 @@ import { perChild, requireSize, sizeIn } from "./size.ts";
 import { detachFloats, dropFloat, floatRect, focusFloat, openFloat, rebuildFloatView, requireFloatConfig, unfocusFloat } from "./floats.ts";
 import { floatOf, isAuxBuf, isBodyBuf, isDockBuf, isFloat, type Mount, type Rect, state } from "./state.ts";
 import { ensureSurface } from "./surfaces.ts";
-import { auto, drawn, fixed, growing, isAuto, isEdge, leaves, regrow, resync, separatorCells, separatorsOf, shared, splitNode, syncStack, winNode } from "./tree.ts";
+import { auto, drawn, fixed, isAuto, isEdge, leaves, regrow, resync, separatorCells, separatorsOf, shared, splitNode, syncStack, winNode } from "./tree.ts";
 import type { Buf, Dir, FloatConfig, MoveConfig, Node, OpenConfig, Side, SplitConfig, SplitNode, Win, WinConfig, Window, WinNode } from "./types.ts";
 
 /**
@@ -129,7 +129,7 @@ function seat(node: WinNode, targetNode: WinNode, config: SplitConfig): void {
 			if (size !== undefined && node.sizing.grow > 0) {
 				// A named size is the new window's, as across the axis: the target absorbs a resize.
 				node.sizing = fixed(fresh);
-				targetNode.sizing = growing(rest);
+				targetNode.sizing = shared();
 				syncStack(parent);
 			}
 		} else {
@@ -157,8 +157,8 @@ function seat(node: WinNode, targetNode: WinNode, config: SplitConfig): void {
 			// half. Whichever takes the rest absorbs a rounding, a dock and a resize.
 			const { fresh, rest } = pairCells(area, size, separatorCells(split));
 			const sized = size !== undefined || before;
-			node.sizing = sized ? fixed(fresh) : growing(rest);
-			targetNode.sizing = sized ? growing(rest) : fixed(fresh);
+			node.sizing = sized ? fixed(fresh) : shared();
+			targetNode.sizing = sized ? shared() : fixed(fresh);
 		}
 		// A dock window in a column takes the rows its content draws, whatever the halves were.
 		fitSizing(node);
@@ -197,7 +197,7 @@ function materialize(split: SplitNode, sizes: number[]): void {
 	const grower = body.findLast((child) => !isDockNode(child)) ?? body.at(-1);
 	split.children.forEach((child, index) => {
 		if (isEdge(child, split)) return;
-		child.sizing = child === grower ? growing(sizes[index] as number) : fixed(sizes[index] as number);
+		child.sizing = child === grower ? shared() : fixed(sizes[index] as number);
 	});
 	syncStack(split);
 }
