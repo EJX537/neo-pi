@@ -1,6 +1,6 @@
 /**
- * Rows that hold an inline image: `src/ui/images.ts` cuts them as pi-tui's own column functions do,
- * at a cost that does not follow the size of the image.
+ * Rows that hold an inline image: `src/ui/images.ts` cuts them as pi-tui's own column functions do.
+ * `speed` bounds what a large one costs a frame.
  */
 import assert from "node:assert/strict";
 import { createReporter, jiti, TUI_ENTRY } from "./harness.mjs";
@@ -37,18 +37,6 @@ check("a row's text has the width of the row, and an image is no content", () =>
 	assert.equal(isMargin(kitty), true);
 	assert.equal(isMargin(`${BG}  ${kitty}`), false);
 	assert.equal(isMargin(`${kitty}text`), false);
-});
-
-check("a large image costs a frame little", () => {
-	const row = `▌ ${`\x1b_Gm=1;${"QUJD".repeat(1024)}\x1b\\`.repeat(400)}`;
-	const started = performance.now();
-	for (let n = 0; n < 5; n++) {
-		isMargin(row, 0, 120);
-		leftOfColumn(row, 119, RESET);
-	}
-	const each = (performance.now() - started) / 5;
-	// Character by character this takes 30 ms and more.
-	assert.ok(each < 15, `${each.toFixed(1)} ms for one row`);
 });
 
 finish("neo-pi images");

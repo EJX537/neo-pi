@@ -1,15 +1,8 @@
 /**
- * The copy defects an adversarial review found, each with the case that shows it:
- *
- * 1. A table's cells answered a selection a click did not start. A keyboard selection made after a
- *    click in a cell was highlighted and copied as that cell's TSV, and kept answering after the
- *    table's message left the transcript.
- * 2. A copy segmented every row it read, twice per row, to find a display column. Printable ASCII
- *    rows now take their column as their index.
- * 3. A copy resolved the content columns of every row with a fresh walk from the root, and read the
- *    table's anchor cell again for every row. Rows are resolved once per frame's content now.
- * 4. A copy trimmed every blank line at the edges of what it joined, so a code block whose first or
- *    last source line is empty lost that line. Only a blank line a chrome row put at the edge goes.
+ * A copy over pi's renderer without neo-pi's keys: which selections a table's cells answer, and what
+ * a copy costs. A table answers only the selection its own press started, and only while it is in the
+ * transcript. A copy resolves its rows once, reads a table's anchor cell once, and takes the columns
+ * of printable ASCII without segmenting it.
  */
 import assert from "node:assert/strict";
 import { mkdtempSync } from "node:fs";
@@ -25,9 +18,8 @@ const theme = themeModule.getThemeByName("catppuccin-mocha") ?? themeModule.getT
 themeModule.setThemeInstance(theme);
 process.env.PI_CODING_AGENT_DIR = mkdtempSync(join(tmpdir(), "neo-pi-copy-review-"));
 
-const { check, checkAsync, finish } = createReporter();
+const { checkAsync, finish } = createReporter();
 const load = (path) => jiti.import(src(path));
-const loadDefault = (path) => jiti.import(src(path), { default: true });
 
 const { installCopy } = await load("src/copy/index.ts");
 installCopy();
@@ -35,7 +27,6 @@ installCopy();
 const { installBlocks, installBlockCells } = await load("src/blocks/index.ts");
 installBlocks();
 installBlockCells();
-const { cellText } = await load("src/copy/selection.ts");
 /** The table layer's state, as the module copy the pipeline reads keeps it. */
 const tableState = () => globalThis[Symbol.for("neo-pi/copy-table-state")];
 
@@ -82,7 +73,7 @@ const drag = (tui, from, to) => {
 	tui.handleMouseEvent({ x: to.x, y: to.y, screenX: to.x, screenY: to.y, button: 0, release: true });
 };
 
-// ── 1. a table answers only the selection its press started ───────────────────
+// ── a table answers only the selection its press started ───────────────────
 
 await checkAsync("a key selection after a click in a table cell copies its own text", () => {
 	const { tui, chat, frame, plain } = boot();
@@ -136,7 +127,7 @@ await checkAsync("a table's cells stop answering once its block leaves the trans
 	assert.equal(tableState().anchored, undefined, "the table selection ended with its block");
 });
 
-// ── 2. a copy of printable ASCII rows does not segment them ──────────────────
+// ── a copy of printable ASCII rows does not segment them ──────────────────
 
 await checkAsync("a copy reads printable ASCII columns without the grapheme segmenter", async () => {
 	const Real = Intl.Segmenter;
@@ -177,7 +168,7 @@ await checkAsync("a copy reads printable ASCII columns without the grapheme segm
 	}
 });
 
-// ── 3. a copy resolves each row once per frame ───────────────────────────────
+// ── a copy resolves each row once per frame ───────────────────────────────
 
 /** A counting getter for the record every walk of the content reads: a container's child lines. */
 function countWalks(component) {
@@ -222,7 +213,7 @@ await checkAsync("a 900-row copy walks the content once, not once per row", () =
 });
 
 await checkAsync("a table cell reads its anchor's cell once, not once per row", () => {
-	const { tui, chat, frame, plain } = boot({ columns: 40, rows: 30 });
+	const { tui, chat, plain } = boot({ columns: 40, rows: 30 });
 	const long = "alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma tau upsilon phi chi psi omega";
 	chat.addChild(assistant("| name | value |\n|---|---|\n| " + long + " | beta |"));
 	tui.requestRender(true);
@@ -245,9 +236,6 @@ await checkAsync("a table cell reads its anchor's cell once, not once per row", 
 	assert.ok(anchorReads <= 3, "the anchor's cell is read once, not once per row: " + anchorReads + " reads for " + (last - first + 1) + " rows");
 });
 
-// ── 4. only a chrome row's blank edge line goes ─────────────────────────────
+// ── only a chrome row's blank edge line goes ─────────────────────────────
 
-/** A code fence, as an assistant message's text carries it. */
-const FENCE = "```";
-
-finish("neo-pi copy review");
+finish("neo-pi copy selection");

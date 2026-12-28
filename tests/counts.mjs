@@ -5,103 +5,13 @@
  * Insert mode types digits. Real pi components under pi-tui's fullscreen renderer, keys through
  * neo-pi's host.
  */
+
 import assert from "node:assert/strict";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { createReporter, jiti, loadExtension, PI, TUI_ENTRY } from "./harness.mjs";
+import { createReporter } from "./harness.mjs";
+import { api, boot, captureCopies, user } from "./support/session.mjs";
 
-const piTui = await import(TUI_ENTRY);
-const agent = await import(`${PI}/@earendil-works/pi-coding-agent/dist/index.js`);
-const themeModule = await import(`${PI}/@earendil-works/pi-coding-agent/dist/modes/interactive/theme/theme.js`);
-// Load the theme before pointing pi at an empty agent dir, where no custom theme exists.
-const theme = themeModule.getThemeByName("catppuccin-mocha") ?? themeModule.getThemeByName("dark");
-themeModule.setThemeInstance(theme);
-process.env.PI_CODING_AGENT_DIR = mkdtempSync(`${tmpdir()}/neo-pi-counts-`);
-const { check, checkAsync, finish } = createReporter();
-
-const api = await jiti.import(new URL("../src/api/index.ts", import.meta.url).pathname);
-const { clipboard } = await jiti.import(new URL("../src/defaults/visual.ts", import.meta.url).pathname);
-const copies = [];
-clipboard.write = async (text) => void copies.push(text);
-const lastCopy = () => copies.at(-1);
-const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
-
-/** A fullscreen pi with neo-pi loaded: a transcript to fill and a prompt. */
-async function boot({ columns = 40, rows = 16 } = {}) {
-	const terminal = {
-		columns,
-		rows,
-		out: [],
-		write(data) {
-			this.out.push(data);
-		},
-		start() {},
-		stop() {},
-		hideCursor() {},
-		showCursor() {},
-	};
-	// pi passes this option; its default label names ctrl+end.
-	const tui = new piTui.TuiAltScreen(terminal, false, undefined, { scrollToEndIndicator: () => " ↓ " });
-	tui.altScreenActive = true;
-	const chat = new piTui.Container();
-	const doc = new piTui.Container();
-	doc.addChild(chat);
-	const transcript = new piTui.ScrollView(doc, { primary: true, follow: "end" });
-	const editor = new agent.CustomEditor(tui, { borderColor: (s) => s, selectList: {} }, { matches: () => false });
-	editor.focused = true;
-	const root = new piTui.VStack([
-		{ component: transcript, basis: 0, grow: 1, shrink: 1, minSize: 1 },
-		{ component: editor, basis: "auto", grow: 0, shrink: 1, minSize: 1 },
-	]);
-	tui.setLayoutRoot(root);
-	tui.setFocus(editor);
-	editor.actionHandlers = new Map();
-	// pi hands extensions a proxy of its renderer, never the renderer itself (interactive-mode.js).
-	const { createInteractiveTuiReference } = await import(`${PI}/@earendil-works/pi-coding-agent/dist/modes/interactive/tui-renderer.js`);
-	const tuiProxy = createInteractiveTuiReference(() => tui);
-	let listener;
-	const notes = [];
-	const ctx = {
-		mode: "tui",
-		hasUI: true,
-		cwd: process.cwd(),
-		ui: {
-			theme,
-			setStatus() {},
-			setWidget: (_key, value) => typeof value === "function" && value(tuiProxy, {}),
-			notify: (message, level) => notes.push([level ?? "info", message]),
-			editor: async () => {},
-			custom: () => new Promise(() => {}),
-			onTerminalInput: (fn) => {
-				listener = fn;
-				return () => (listener = undefined);
-			},
-		},
-	};
-	const handlers = new Map();
-	const factory = await loadExtension("src/extension/index.ts");
-	factory({ on: (name, fn) => handlers.set(name, fn), registerCommand() {}, registerEntryRenderer() {}, appendEntry() {} });
-	await handlers.get("session_start")({}, ctx);
-	const frame = () => {
-		tui.doRender();
-		return tui.previousScreen;
-	};
-	const press = (data) => {
-		const result = listener(data);
-		frame();
-		return result;
-	};
-	const plain = () => frame().map((line) => piTui.stripTerminalSequences(line));
-	/** A fresh frame: the focus providers read the transcript's last render. */
-	const redraw = () => {
-		tui.requestRender(true);
-		return frame();
-	};
-	return { chat, tui, editor, modes: api.getModes(), press, frame, plain, redraw, notes, handlers };
-}
-
-const user = (text) => new agent.UserMessageComponent(text);
-
+const { checkAsync, finish } = createReporter();
+const { lastCopy, settle } = await captureCopies();
 
 /** Five one-line user messages, the cursor on the first. */
 async function fiveCells() {

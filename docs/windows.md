@@ -37,7 +37,7 @@ buffers](#the-built-in-buffers) and [Float windows](#float-windows).
 ## The package surface
 
 `neo.windows` (`src/api/neo.ts`) holds part of `src/windows/`. Code inside neo-pi imports the rest
-from `src/windows/*.ts` by path, as `tests/windows.mjs` does.
+from `src/windows/*.ts` by path, as `tests/support/windows.mjs` does.
 
 | From `neo-pi` | Internal to `src/windows/`, not on the package surface |
 | --- | --- |
@@ -526,7 +526,7 @@ instead.
 While a dialog of pi's has the focus — a focused component that is neither pi's prompt nor a
 window's view — the hook gets no event. The pane handles every type but `move` itself, so the
 click does nothing: the current window stays where it is, and the dialog keeps the keys until
-it is answered. The mouse tests in `tests/windows.mjs` cover both.
+it is answered. The mouse tests in `tests/windows-buffers.mjs` cover both.
 
 ## The current window, the context and pi's focus
 
@@ -777,9 +777,7 @@ session, or when pi no longer has the method.
 
 ## Checks
 
-`node scripts/test.mjs windows` runs `tests/windows.mjs`: splits, separators, layouts,
-`cover: "screen"`, line and component buffers, the mouse hook, leaving fullscreen, and the float
-windows: their placement, `layout`, focus and key routing, the mouse, `bufDelete`, and the TUI mode
-switch. `tests/windows-review.mjs` adds the screen token that `bufDelete` releases, line breaks in
-a row, and the log coming back. `tests/preview.mjs` covers `drawPreview`, its ranges and its cache.
+`node scripts/test.mjs windows` runs every `tests/windows-*.mjs`: the tree and its separators, buffers
+and the mouse hook, layouts and `cover: "screen"`, pi's dock, float windows, and leaving fullscreen.
+`tests/model-windows.mjs` checks the state after random calls, and `tests/preview.mjs` covers `drawPreview`, its ranges and its cache.
 

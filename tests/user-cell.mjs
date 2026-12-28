@@ -211,12 +211,4 @@ check("copying uses the declared columns, so the frame stays out of it", () => {
 	assert.equal(text, "plain message");
 });
 
-check("with no renderer the copy takes pi's own columns", () => {
-	const release = user.registerUserCellRenderer(sided(true));
-	release();
-	const view = framed();
-	const text = view.select({ row: 0, col: 0 }, { row: view.lines.length - 1, col: WIDTH - 1 });
-	assert.ok(!text?.includes("▍"), `pi's drawing, copied as drawn: ${JSON.stringify(text)}`);
-});
-
 finish("neo-pi user cell");

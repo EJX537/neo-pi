@@ -11,7 +11,7 @@
  */
 
 import assert from "node:assert/strict";
-import { createReporter, jiti, PI, src, TUI_ENTRY } from "./harness.mjs";
+import { createReporter, jiti, src, TUI_ENTRY } from "./harness.mjs";
 
 const { installLive, live, dropLive, placedSlots, fallbackSlots, timerRunning } = await jiti.import(src("src/live/index.ts"));
 /** pi's renderer proxy, as neo-pi's session start passes it: live() marks its text only in fullscreen. */
@@ -20,15 +20,7 @@ const piScreen = { mode: "fullscreen" };
 installLive(piScreen);
 const { state: liveState } = await jiti.import(src("src/live/state.ts"));
 const { requestRepaint } = await jiti.import(src("src/ui/view-repaint.ts"));
-const { TuiAltScreen, Container, VStack, ScrollView, truncateToWidth, wrapTextWithAnsi } = await import(TUI_ENTRY);
-const { installWindows } = await jiti.import(src("src/windows/index.ts"));
-const api = await jiti.import(src("src/api/index.ts"));
-// The fullscreen mount hands focus to the prompt when a float closes: the dock contexts must exist.
-for (const id of ["session", "input", "status", "footer"]) {
-	api.registerContext({ id, modes: { normal: true }, defaultMode: "normal" });
-}
-const themeModule = await import(`${PI}/@earendil-works/pi-coding-agent/dist/modes/interactive/theme/theme.js`);
-const theme = themeModule.getThemeByName("catppuccin-mocha") ?? themeModule.getThemeByName("dark");
+const { TuiAltScreen, Container, VStack, truncateToWidth, wrapTextWithAnsi } = await import(TUI_ENTRY);
 
 const reporter = createReporter();
 const check = (name, fn) => reporter.checkAsync(name, fn);
@@ -74,22 +66,6 @@ function screen(columns, rows) {
 	tui.altScreenActive = true;
 	screens.push(tui);
 	return { tui, terminal };
-}
-
-/** A screen with neo-pi's window mount in place, so a float window draws on its renderer. */
-function fullscreen(columns, rows) {
-	const base = screen(columns, rows);
-	const chat = new Container();
-	chat.addChild(line(() => "transcript"));
-	const transcript = new ScrollView(chat, { primary: true, follow: "end" });
-	const prompt = { actionHandlers: new Map(), render: () => ["prompt"], invalidate() {} };
-	const dock = new VStack([{ component: prompt, shrink: 1, minSize: 1 }]);
-	const root = new VStack([
-		{ component: transcript, basis: 0, grow: 1, shrink: 1, minSize: 1 },
-		{ component: dock, basis: "auto", grow: 0, shrink: 1, minSize: 1 },
-	]);
-	base.tui.setLayoutRoot(root);
-	return base;
 }
 
 /** Renders a slot and remembers its id, so the next check starts with nothing registered. */
@@ -367,14 +343,6 @@ await check("the transcript pi prints while the external editor runs strips the 
 	assert.ok(written(terminal).includes("running"), "the dump drew nothing");
 	assert.ok(!written(terminal).includes("pi-live"), "the dump leaked the marker");
 });
-
-// ── live slots in overlays ──────────────────────────────────────────────────
-
-// The card and the preview are float windows, which draw on neo-pi's window mount.
-const stopWindows = installWindows();
-
-stopWindows();
-delete globalThis[Symbol.for("pi.neo-pi.windows.v3")];
 
 // ── view-repaint ────────────────────────────────────────────────────────────
 

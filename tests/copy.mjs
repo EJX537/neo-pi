@@ -8,314 +8,25 @@
  * The first tests drive keys through neo-pi's host; the later ones read the pipeline directly,
  * with a stand-in screen for pi's fullscreen selection.
  */
+
 import assert from "node:assert/strict";
 import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createReporter, jiti, loadExtension, PI, TUI_ENTRY } from "./harness.mjs";
+import { createReporter, jiti, PI } from "./harness.mjs";
+import { assistant, boot, captureCopies, piTui, themeModule } from "./support/session.mjs";
 
-const piTui = await import(TUI_ENTRY);
-const agent = await import(`${PI}/@earendil-works/pi-coding-agent/dist/index.js`);
-const themeModule = await import(`${PI}/@earendil-works/pi-coding-agent/dist/modes/interactive/theme/theme.js`);
-// Load the theme before pointing pi at an empty agent dir, where no custom theme exists.
-const theme = themeModule.getThemeByName("catppuccin-mocha") ?? themeModule.getThemeByName("dark");
-themeModule.setThemeInstance(theme);
-process.env.PI_CODING_AGENT_DIR = mkdtempSync(`${tmpdir()}/neo-pi-copy-`);
-const { check, checkAsync, finish } = createReporter();
+const { checkAsync, finish } = createReporter();
+const { lastCopy, settle } = await captureCopies();
 
-const api = await jiti.import(new URL("../src/api/index.ts", import.meta.url).pathname);
-const { clipboard } = await jiti.import(new URL("../src/defaults/visual.ts", import.meta.url).pathname);
-const copies = [];
-clipboard.write = async (text) => void copies.push(text);
-const lastCopy = () => copies.at(-1);
-const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
-
-/** The copy protocol and text model, shared with an extension's blocks and neo-pi's tables. */
 const piCopy = await jiti.import(new URL("../src/copy/protocol/index.ts", import.meta.url).pathname);
 /** The copy layer on its own, for the tests that read it without keys. */
 const { installCopy } = await jiti.import(new URL("../src/copy/index.ts", import.meta.url).pathname);
 installCopy();
 /** neo-pi owns the layer on AssistantMessageComponent.updateContent, and splits fences and tables itself. */
-const { installBlocks, markdownFields } = await jiti.import(new URL("../src/blocks/index.ts", import.meta.url).pathname);
+const { installBlocks } = await jiti.import(new URL("../src/blocks/index.ts", import.meta.url).pathname);
 /** The block layer watches the session for the UI it reports a failure to; these checks have none. */
 installBlocks();
-
-/** A fullscreen pi with neo-pi loaded, and a transcript to fill. */
-async function boot({ columns = 40, rows = 16 } = {}) {
-	const terminal = {
-		columns,
-		rows,
-		out: [],
-		write(data) {
-			this.out.push(data);
-		},
-		start() {},
-		stop() {},
-		hideCursor() {},
-		showCursor() {},
-	};
-	// pi passes this option; its default label names ctrl+end.
-	const tui = new piTui.TuiAltScreen(terminal, false, undefined, { scrollToEndIndicator: () => " ↓ " });
-	tui.altScreenActive = true;
-	const chat = new piTui.Container();
-	const doc = new piTui.Container();
-	doc.addChild(chat);
-	const transcript = new piTui.ScrollView(doc, { primary: true, follow: "end" });
-	const editor = new agent.CustomEditor(tui, { borderColor: (s) => s, selectList: {} }, { matches: () => false });
-	const root = new piTui.VStack([
-		{ component: transcript, basis: 0, grow: 1, shrink: 1, minSize: 1 },
-		{ component: editor, basis: "auto", grow: 0, shrink: 1, minSize: 1 },
-	]);
-	tui.setLayoutRoot(root);
-	tui.setFocus(editor);
-	editor.actionHandlers = new Map();
-	// pi hands extensions a proxy of its renderer, never the renderer itself (interactive-mode.js).
-	const { createInteractiveTuiReference } = await import(`${PI}/@earendil-works/pi-coding-agent/dist/modes/interactive/tui-renderer.js`);
-	const tuiProxy = createInteractiveTuiReference(() => tui);
-	let listener;
-	const notes = [];
-	const ctx = {
-		mode: "tui",
-		hasUI: true,
-		cwd: process.cwd(),
-		ui: {
-			theme,
-			setStatus() {},
-			setWidget: (_key, value) => typeof value === "function" && value(tuiProxy, {}),
-			notify: (message, level) => notes.push([level ?? "info", message]),
-			editor: async () => {},
-			custom: () => new Promise(() => {}),
-			onTerminalInput: (fn) => {
-				listener = fn;
-				return () => (listener = undefined);
-			},
-		},
-	};
-	const handlers = new Map();
-	const factory = await loadExtension("src/extension/index.ts");
-	factory({ on: (name, fn) => handlers.set(name, fn), registerCommand() {}, registerEntryRenderer() {}, appendEntry() {} });
-	await handlers.get("session_start")({}, ctx);
-	const frame = () => {
-		tui.doRender();
-		return tui.previousScreen;
-	};
-	const press = (data) => {
-		const result = listener(data);
-		frame();
-		return result;
-	};
-	const plain = () => frame().map((line) => piTui.stripTerminalSequences(line));
-	return { chat, tui, modes: api.getModes(), press, frame, plain, notes, handlers };
-}
-
-const user = (text) => new agent.UserMessageComponent(text);
-const assistant = (blocks) =>
-	new agent.AssistantMessageComponent({ role: "assistant", content: blocks, stopReason: "stop" }, false, agent.getMarkdownTheme());
-/** Screen rows drawn in reverse video: what pi's selection highlights. */
-const marked = (frame) => frame.flatMap((line, row) => (/\x1b\[7m/.test(line) ? [row] : []));
-const at = (point) => (point ? { row: point.row, col: point.col } : point);
-
-// ── the caret and `y` in a message ────────────────────────────────────────────
-
-await checkAsync("V2 removing the caret's message clears the highlight and leaves for the session", async () => {
-	const { chat, modes, press, tui, frame } = await boot({ rows: 24 });
-	const first = user("first message");
-	chat.addChild(first);
-	chat.addChild(new piTui.Spacer(1));
-	chat.addChild(user("second message"));
-	tui.requestRender(true);
-	frame();
-	modes.setPath([first], "session");
-	press("l");
-	chat.removeChild(first);
-	chat.removeChild(chat.children[0]);
-	tui.requestRender(true);
-	frame();
-	assert.equal(tui.selectionAnchor, undefined, `no selection left behind: ${JSON.stringify(at(tui.selectionAnchor))}`);
-	assert.deepEqual(marked(frame()), [], "no highlight row left on the screen");
-	assert.equal(modes.current().context, "session", "the caret left for the session with its message");
-});
-
-await checkAsync("probe16: with its message gone, the caret selects nothing and leaves for the session", async () => {
-	const { chat, modes, press, tui, frame } = await boot({ rows: 20 });
-	const first = user("first message");
-	chat.addChild(first);
-	chat.addChild(new piTui.Spacer(1));
-	chat.addChild(user("second message"));
-	tui.requestRender(true);
-	frame();
-	modes.setPath([first], "session");
-	press("l");
-	assert.equal(tui.getActiveSelectionText(), "f", "the caret is in the message first");
-	chat.removeChild(first);
-	chat.removeChild(chat.children[0]);
-	tui.requestRender(true);
-	frame();
-	assert.equal(tui.getActiveSelectionText(), undefined, "nothing is selected");
-	assert.equal(modes.current().context, "session", "the caret left for the session with its message");
-});
-
-await checkAsync("V3 after the caret's message shrinks, the caret clamps into it and copies what it covers", async () => {
-	const { chat, modes, press, tui, frame } = await boot({ rows: 24 });
-	const reply = assistant([{ type: "text", text: "line one\n\nline two\n\nline three" }]);
-	chat.addChild(reply);
-	chat.addChild(new piTui.Spacer(1));
-	chat.addChild(user("tail alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu"));
-	tui.requestRender(true);
-	frame();
-	modes.setPath([reply], "session");
-	press("l");
-	press("G");
-	press("G");
-	assert.equal(tui.getActiveSelectionText(), "l", "the caret starts in the message");
-	reply.updateContent({ role: "assistant", content: [{ type: "text", text: "short" }], stopReason: "stop" }, false);
-	tui.requestRender(true);
-	frame();
-	// The frame pi has no layout for keeps the caret; the frame after it clamps the caret to its rows.
-	frame();
-	const span = modes.contentSpan(reply);
-	const anchor = tui.selectionAnchor;
-	assert.ok(anchor && anchor.row >= span.top && anchor.row < span.top + span.height, `inside the message: anchor ${JSON.stringify(at(anchor))}, span ${JSON.stringify(span)}`);
-	assert.deepEqual(modes.current(), { context: "session.message", mode: "normal" }, "the caret stays in the message it shrank in");
-	press("v");
-	press("y");
-	await settle();
-	assert.equal(lastCopy(), "s", `the clamped caret copies the shortened message: ${JSON.stringify(lastCopy())}`);
-});
-
-await checkAsync("V4 the double-width character under the caret stays drawn and whole", async () => {
-	const { chat, modes, press, tui, frame, plain } = await boot({ rows: 24 });
-	const wide = user("😀 done here");
-	chat.addChild(wide);
-	tui.requestRender(true);
-	frame();
-	modes.setPath([wide], "session");
-	press("l"); // the emoji is the content's first character
-	const row = modes.contentSpan(wide).top + 1;
-	const width = (index) => piTui.visibleWidth(piTui.stripTerminalSequences(frame()[index] ?? ""));
-	assert.ok(plain()[row].includes("😀"), `the emoji is drawn: ${JSON.stringify(plain()[row])}`);
-	assert.equal(width(row), 40, "the row keeps all 40 cells");
-	press("0");
-	assert.ok(plain()[row].includes("😀"), `still drawn after 0: ${JSON.stringify(plain()[row])}`);
-	assert.equal(tui.getActiveSelectionText(), "😀", "the caret selects the whole character");
-});
-
-await checkAsync("V5 and probe9: w and b cross CJK words by display column", async () => {
-	const { chat, modes, press, tui, frame } = await boot({ rows: 20 });
-	chat.addChild(user("表格 内容 测试"));
-	tui.requestRender(true);
-	frame();
-	modes.setPath([modes.focusables().at(-1)], "session");
-	press("l");
-	assert.equal(tui.getActiveSelectionText(), "表", "the caret starts on 表");
-	press("w");
-	assert.equal(tui.getActiveSelectionText(), "内", `w reaches 内, got ${JSON.stringify(tui.getActiveSelectionText())}`);
-	press("w");
-	assert.equal(tui.getActiveSelectionText(), "测");
-	press("b");
-	assert.equal(tui.getActiveSelectionText(), "内", "b goes back a word");
-	press("b");
-	assert.equal(tui.getActiveSelectionText(), "表");
-	press("$");
-	assert.equal(tui.getActiveSelectionText(), "试", "$ reaches the last character, on its last cell");
-});
-
-await checkAsync("V6 $ and 0 act on the whole logical line of a wrapped paragraph", async () => {
-	const { chat, modes, press, tui, frame } = await boot({ rows: 24 });
-	chat.addChild(user("alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi"));
-	tui.requestRender(true);
-	frame();
-	modes.setPath([modes.focusables().at(-1)], "session");
-	press("l");
-	press("$");
-	assert.equal(tui.getActiveSelectionText(), "i", `$ reaches the last character xi, got ${JSON.stringify(tui.getActiveSelectionText())}`);
-	press("0");
-	assert.equal(tui.getActiveSelectionText(), "a", "0 goes back to the paragraph's first row");
-});
-
-await checkAsync("V7 and probe14: a ZWJ emoji does not hide the end of its line", async () => {
-	const { chat, modes, press, tui, frame } = await boot({ rows: 20 });
-	chat.addChild(user(`👨‍👩‍👧${"x".repeat(36)}`));
-	tui.requestRender(true);
-	frame();
-	modes.setPath([modes.focusables().at(-1)], "session");
-	press("l");
-	press("v");
-	press("0");
-	press("$");
-	const text = tui.getActiveSelectionText() ?? "";
-	const xs = text.split("x").length - 1;
-	assert.equal(xs, 36, `all 36 x's selectable, got ${xs}: ${JSON.stringify(text)}`);
-});
-
-await checkAsync("V8 the caret survives an update of its own message, and keeps walking it", async () => {
-	const { chat, modes, press, tui, frame } = await boot({ rows: 20 });
-	const reply = assistant([{ type: "text", text: "alpha" }]);
-	chat.addChild(reply);
-	chat.addChild(new piTui.Spacer(1));
-	chat.addChild(user("tail"));
-	tui.requestRender(true);
-	frame();
-	modes.setPath([reply], "session");
-	press("l");
-	assert.equal(tui.getActiveSelectionText(), "a", "the caret is in the message");
-	// pi streams: the reply grows, and the frame that follows has no layout to read it from.
-	reply.updateContent({ role: "assistant", content: [{ type: "text", text: "alpha\n\nbeta" }], stopReason: "stop" }, true);
-	tui.requestRender(true);
-	frame();
-	assert.deepEqual(modes.current(), { context: "session.message", mode: "normal" }, "the caret stays in the message that grew");
-	frame();
-	press("j");
-	assert.equal(tui.getActiveSelectionText(), "b", "and still walks it: j reaches the second line");
-});
-
-await checkAsync("V9 a new cell above the caret's message leaves the caret in it", async () => {
-	const { chat, modes, press, tui, frame } = await boot({ rows: 20 });
-	const reply = assistant([{ type: "text", text: "alpha" }]);
-	chat.addChild(reply);
-	chat.addChild(new piTui.Spacer(1));
-	chat.addChild(user("tail"));
-	tui.requestRender(true);
-	frame();
-	modes.setPath([reply], "session");
-	press("l");
-	assert.equal(tui.getActiveSelectionText(), "a", "the caret is in the message");
-	// A tool result, or any new cell, arrives above while the caret is inside the reply.
-	const before = modes.contentSpan(reply).top;
-	chat.children.splice(0, 0, user("a new message above"), new piTui.Spacer(1));
-	tui.requestRender(true);
-	frame();
-	frame();
-	assert.deepEqual(modes.current(), { context: "session.message", mode: "normal" }, "the caret stays in its message");
-	const span = modes.contentSpan(reply);
-	assert.ok(span.top > before, "the message moved down");
-	assert.ok(tui.selectionAnchor.row >= span.top && tui.selectionAnchor.row < span.top + span.height, "the selection moved down with it");
-	assert.equal(tui.getActiveSelectionText(), "a", "still on the same character");
-});
-
-await checkAsync("V10 h and l step one character over double-width text", async () => {
-	const { chat, modes, press, tui, frame } = await boot({ rows: 20 });
-	chat.addChild(user("表格内容"));
-	tui.requestRender(true);
-	frame();
-	modes.setPath([modes.focusables().at(-1)], "session");
-	press("l");
-	assert.equal(tui.getActiveSelectionText(), "表", "the caret starts on 表");
-	press("l");
-	assert.equal(tui.getActiveSelectionText(), "格", "one l leaves the first character");
-	press("l");
-	assert.equal(tui.getActiveSelectionText(), "内", "each l moves a whole character");
-	press("l");
-	assert.equal(tui.getActiveSelectionText(), "容");
-	press("l");
-	assert.equal(tui.getActiveSelectionText(), "容", "l stops on the last character");
-	press("h");
-	assert.equal(tui.getActiveSelectionText(), "内", "h goes back a whole character");
-	press("h");
-	assert.equal(tui.getActiveSelectionText(), "格");
-	press("h");
-	assert.equal(tui.getActiveSelectionText(), "表");
-});
 
 // ── tables inside a message ──────────────────────────────────────────────────
 
@@ -342,7 +53,7 @@ async function tableBoot() {
 }
 
 await checkAsync("a caret in a table cell copies the characters it highlights, not the whole TSV row", async () => {
-	const { modes, press, tui, frame } = await tableBoot();
+	const { press, tui } = await tableBoot();
 	press("l");
 	press("w"); // from the left border onto the header's first cell
 	press("v");
@@ -357,7 +68,7 @@ await checkAsync("a caret in a table cell copies the characters it highlights, n
 });
 
 await checkAsync("a drag from prose into a table copies only the rows it highlights", async () => {
-	const { tui, frame, plain } = await tableBoot();
+	const { tui, plain } = await tableBoot();
 	const screen = plain();
 	const prose = screen.findIndex((line) => line.includes("A table follows"));
 	const alpha = screen.findIndex((line) => line.includes("alpha"));
@@ -373,7 +84,7 @@ await checkAsync("a drag from prose into a table copies only the rows it highlig
 });
 
 await checkAsync("a table's border rows hold no content, so the caret cannot land on them", async () => {
-	const { modes, press, tui, frame } = await tableBoot();
+	const { press, tui } = await tableBoot();
 	press("l");
 	const drawn = (row) => highlighted(tui, row, { start: 0, end: 40 }).trimStart();
 	assert.ok(drawn(tui.selectionAnchor.row).startsWith("│"), `the caret rests on a cell row: ${JSON.stringify(drawn(tui.selectionAnchor.row))}`);

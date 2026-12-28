@@ -18,106 +18,11 @@
  * `PI_MODEL_STEPS` set the size of the search.
  */
 
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { createReporter, jiti, loadExtension, PI, TUI_ENTRY } from "./harness.mjs";
+import { createReporter, jiti, src } from "./harness.mjs";
+import { api, editor, editorSlot, frame, piTui, remount, root, send, terminal, tui, windowApi, winState as state } from "./support/windows.mjs";
 
-const piTui = await import(TUI_ENTRY);
-const agent = await import(`${PI}/@earendil-works/pi-coding-agent/dist/index.js`);
-const themeModule = await import(`${PI}/@earendil-works/pi-coding-agent/dist/modes/interactive/theme/theme.js`);
-const theme = themeModule.getThemeByName("catppuccin-mocha") ?? themeModule.getThemeByName("dark");
-themeModule.setThemeInstance(theme);
-process.env.PI_CODING_AGENT_DIR = mkdtempSync(`${tmpdir()}/neo-pi-model-`);
-
-const { check: test, finish } = createReporter();
-const api = await jiti.import(new URL("../src/api/index.ts", import.meta.url).pathname);
-const windowApi = await jiti.import(new URL("../src/windows/windows.ts", import.meta.url).pathname);
-const mountApi = await jiti.import(new URL("../src/windows/mount.ts", import.meta.url).pathname);
-
-const COLUMNS = 60;
-const ROWS = 14;
-const terminal = {
-	columns: COLUMNS,
-	rows: ROWS,
-	out: [],
-	write(data) {
-		this.out.push(data);
-	},
-	start() {},
-	stop() {},
-	hideCursor() {},
-	showCursor() {},
-};
-const tui = new piTui.TuiAltScreen(terminal);
-tui.altScreenActive = true;
-
-const chat = new piTui.Container();
-for (let i = 0; i < 3; i++) {
-	chat.addChild(new agent.UserMessageComponent(`message ${i}`));
-	chat.addChild(new piTui.Spacer(1));
-}
-const doc = new piTui.Container();
-doc.addChild(chat);
-const transcript = new piTui.ScrollView(doc, { primary: true, follow: "end" });
-const editor = {
-	actionHandlers: new Map(),
-	layoutText: () => [{ text: "prompt", hasCursor: true }],
-	isShowingAutocomplete: () => false,
-	render: () => ["prompt"],
-	handleInput() {},
-	invalidate() {},
-};
-const pendingSlot = new piTui.Container();
-const statusSlot = new piTui.Container();
-const widgetsAboveSlot = new piTui.Container();
-const widgetsBelowSlot = new piTui.Container();
-const footerSlot = new piTui.Container();
-const editorSlot = new piTui.Container();
-editorSlot.addChild(editor);
-const dock = new piTui.VStack([
-	{ component: pendingSlot, shrink: 1, minSize: 0 },
-	{ component: statusSlot, shrink: 1, minSize: 0 },
-	{ component: widgetsAboveSlot, shrink: 1, minSize: 0 },
-	{ component: editorSlot, shrink: 1, minSize: 1 },
-	{ component: widgetsBelowSlot, shrink: 1, minSize: 0 },
-	{ component: footerSlot, shrink: 1, minSize: 0 },
-]);
-const root = new piTui.VStack([
-	{ component: transcript, basis: 0, grow: 1, shrink: 1, minSize: 1 },
-	{ component: dock, basis: "auto", grow: 0, shrink: 1, minSize: 1 },
-]);
-let listener;
-const ctx = {
-	mode: "tui",
-	hasUI: true,
-	ui: {
-		theme,
-		setStatus() {},
-		setWidget: (_key, value) => typeof value === "function" && value(tui, {}),
-		notify() {},
-		editor: async () => {},
-		onTerminalInput: (fn) => {
-			listener = fn;
-			return () => (listener = undefined);
-		},
-	},
-};
-const handlers = new Map();
-const factory = await loadExtension("src/extension/index.ts");
-factory({ on: (name, fn) => handlers.set(name, fn), registerCommand() {}, registerEntryRenderer() {}, appendEntry() {} });
-tui.setLayoutRoot(root);
-tui.setFocus(editor);
-await handlers.get("session_start")({}, ctx);
-api.registerContext({ id: "tree", modes: { normal: true }, defaultMode: "normal" });
-api.registerContext({ id: "side", modes: { normal: true }, defaultMode: "normal" });
-
-const frame = () => {
-	tui.doRender();
-	tui.doRender();
-};
-
-const STATE_KEY = Symbol.for("pi.neo-pi.windows.v3");
-const state = () => globalThis[STATE_KEY];
+const { check, finish } = createReporter();
+const mountApi = await jiti.import(src("src/windows/mount.ts"));
 
 /** Back to one mounted window and no buffers from an earlier run. */
 function reset() {
@@ -125,13 +30,7 @@ function reset() {
 		const first = api.listWins()[0];
 		if (first !== undefined) api.setCurrentWin(first);
 	} catch {}
-	tui.setLayoutRoot(undefined);
-	delete globalThis[STATE_KEY];
-	tui.setLayoutRoot(root);
-	tui.setFocus(editor);
-	for (const slot of [pendingSlot, statusSlot, widgetsAboveSlot, widgetsBelowSlot, footerSlot]) slot.clear();
-	editorSlot.clear();
-	editorSlot.addChild(editor);
+	remount();
 	for (const off of stops.splice(0)) off();
 	holds.length = 0;
 }
@@ -389,9 +288,8 @@ function run(action) {
 			resize(action.columns, action.rows);
 			return;
 		case "key":
-			if (listener === undefined) return;
-			listener("\x17");
-			listener(action.key);
+			send("\x17");
+			send(action.key);
 			frame();
 			return;
 		case "reentrant": {
@@ -469,6 +367,8 @@ function replay(actions, { checkThrows = true } = {}) {
 		try {
 			run(actions[i]);
 		} catch (caught) {
+			// A name this file does not have is a fault of the check, not a call the api refused.
+			if (caught instanceof ReferenceError) throw caught;
 			error = caught;
 		}
 		if (error !== undefined) {
@@ -542,7 +442,7 @@ function sequences() {
 	return list;
 }
 
-test("no random sequence breaks the window state invariants", () => {
+check("no random sequence breaks the window state invariants", () => {
 	const byKind = new Map();
 	for (const actions of sequences()) {
 		const found = replay(actions, { checkThrows: false });
@@ -561,7 +461,7 @@ test("no random sequence breaks the window state invariants", () => {
 	}
 });
 
-test("no call that throws changes the window state", () => {
+check("no call that throws changes the window state", () => {
 	const byCall = new Map();
 	for (const actions of sequences()) {
 		const found = replay(actions);

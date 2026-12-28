@@ -406,10 +406,13 @@ The shapes, the layer order on shared targets and the list of users are in
 | Command | What it runs |
 | --- | --- |
 | `npm run check` | `tsc --noEmit` over `src/` |
-| `npm test` | every suite under `tests/`, one process each; `node scripts/test.mjs windows keys` runs the suites named |
+| `npm test` | every suite under `tests/`, one process each and several at a time; `node scripts/test.mjs windows keys` runs the suites named, and `windows` is every `windows-*` suite. `TEST_JOBS` sets how many run at once |
 | `npm run check:patches` | every target in `src/patch/targets.ts` still resolves on this pi, except one whose `since` names a later pi |
 
-The suites load neo-pi through jiti with pi's own alias map, from `tests/harness.mjs`.
+The suites load neo-pi through jiti with pi's own alias map, from `tests/harness.mjs`. A suite covers
+one area and takes its screen from `tests/support/`: `windows.mjs` mounts neo-pi's windows over pi's
+dock, and `session.mjs` boots a transcript and a prompt to drive with keys and the mouse. A check that
+bounds a time goes in `speed`, which runs alone after the others.
 `PI_NODE_MODULES=/path/to/node_modules` runs them against another pi build, such as a managed
 install under `~/.pi/agent/install/releases/<version>/node_modules`.
 
@@ -420,29 +423,42 @@ install under `~/.pi/agent/install/releases/<version>/node_modules`.
 | `model-keys` | an exhaustive walk of the key cursor's reachable states, against the invariants of `docs/keys.md` |
 | `config` | `neo-pi.json` and `neo-pi.ts`: layers, reserved names, a byte-order mark |
 | `client` | the client: constants, the queue, forwarding |
-| `keys`, `keys-review` | host and defaults: contexts at pi's editor, leader, escape, swallowing, overlays, the caret |
+| `keys` | host and defaults: contexts at pi's editor, leader, escape, swallowing, overlays |
+| `caret` | the caret inside a message: wide characters, a message that changes or goes, leaving |
+| `counts` | digits before a key |
+| `pointer` | a move over a cell, and the right-click menu, through pi's renderer |
+| `cell-list` | the cells the cursor walks follow the transcript |
 | `actions` | the cell menu, its anchor, and the commands the keys run |
 | `user-cell` | the user-cell renderer, and pi's own drawing with none |
 | `display` | the readable tool title and the `Thinking:` label |
 | `focus` | focus: cell navigation, scrolling to focus, the tint, focus providers |
-| `copy`, `copy-review` | the copy pipeline under pi's fullscreen selection |
+| `copy`, `copy-selection` | the copy pipeline under pi's fullscreen selection; which selections a table answers |
 | `select-keep` | a selection survives a resize and streamed output; a table's cells select as a block |
 | `resize` | the first frame at a new width, a drag, and what settles the cells off screen |
 | `yank` | `y` in each context, and the flash that names what it took |
 | `render` | the host against a renderer pi builds later, and a session that starts in regular mode |
 | `blocks`, `tables` | the block hook and splitter order; tables as cells |
-| `windows`, `windows-late`, `windows-review` | buffers, splits, floats, layouts, `ctrl+w`, leaving fullscreen, a load after pi mounted |
+| `windows-tree`, `windows-separators` | splits, sizes, `ctrl+w`; the lines between windows |
+| `windows-buffers` | rows, images, the mouse hook, component buffers |
+| `windows-layout`, `windows-dock` | `openLayout` and covering layouts; pi's dock as windows, prompt holds |
+| `windows-float` | float windows |
+| `windows-fullscreen`, `windows-late` | leaving fullscreen, another renderer, a reload; a load after pi mounted |
+| `locate` | `frameRect` |
 | `model-windows` | seeded random sequences of the window api's calls: the state invariants after each call, and that a call which throws leaves the state unchanged (`PI_MODEL_SEEDS`, `PI_MODEL_STEPS` set the search) |
 | `notices` | `neo.notify`, the notices float and window, the history |
 | `preview` | the session preview and its cache |
 | `patch` | `src/patch` itself: order, replacement, disposal, errors |
-| `reload-hold` | holds on both reload paths |
+| `patch-renderer` | layers and listeners across a new renderer and a `/reload` |
+| `wheel` | the wheel curve, and a sideways scroll |
+| `reload-hold` | holds on both reload paths, and `/neo-pi force-reload` |
 | `attach` | rows attached below a cell: growth, close, a removed cell, the cursor |
 | `entries` | `entryOf`: the session entry behind a cell |
 | `log` | the log: repeats, notices, the file and its rotation, `capture` |
 | `memory-guard` | no checks: the harness's guard, which kills a suite that holds over 4 GB |
 | `live` | live glyph slots: markers, in-place writes, cut slots, `requestRepaint` |
-| `counts`, `speed-review`, `final-review`, `patch-review` | counts, the cost of a key and a frame, and edge cases across areas |
+| `live-session` | live slots in a transcript that scrolls and loses cells |
+| `images` | rows that hold an inline image |
+| `speed` | the cost of a key, a frame, a copy's flash, the caret and a large image |
 | `pi-version` | `piVersions` and the warning outside it |
 
 ## Pitfalls

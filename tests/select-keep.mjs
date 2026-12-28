@@ -9,111 +9,15 @@
  * Every case drives the real renderer with an unforced render (`tui.requestRender()`), which is
  * what a terminal resize and a key both ask for.
  */
+
 import assert from "node:assert/strict";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { createReporter, jiti, loadExtension, PI, TUI_ENTRY } from "./harness.mjs";
+import { createReporter, jiti } from "./harness.mjs";
+import { assistant, boot as bootSession, marked, piTui, user } from "./support/session.mjs";
 
-const piTui = await import(TUI_ENTRY);
-const agent = await import(`${PI}/@earendil-works/pi-coding-agent/dist/index.js`);
-const themeModule = await import(`${PI}/@earendil-works/pi-coding-agent/dist/modes/interactive/theme/theme.js`);
-const theme = themeModule.getThemeByName("catppuccin-mocha") ?? themeModule.getThemeByName("dark");
-themeModule.setThemeInstance(theme);
-process.env.PI_CODING_AGENT_DIR = mkdtempSync(`${tmpdir()}/neo-pi-select-keep-`);
-const { check, checkAsync, finish } = createReporter();
+const { checkAsync, finish } = createReporter();
+/** A session whose drags copy nothing, so no flash covers the selection. */
+const boot = (options) => bootSession({ ...options, tuiOptions: { copyOnSelect: false } });
 
-const api = await jiti.import(new URL("../src/api/index.ts", import.meta.url).pathname);
-/** The copy layer on its own, for the places a selection is mapped through. */
-const copy = await jiti.import(new URL("../src/copy/index.ts", import.meta.url).pathname);
-
-/** A fullscreen pi with neo-pi loaded, a transcript to fill, and no flash on copy. */
-async function boot({ columns = 40, rows = 16 } = {}) {
-	const terminal = {
-		columns,
-		rows,
-		out: [],
-		write(data) {
-			this.out.push(data);
-		},
-		start() {},
-		stop() {},
-		hideCursor() {},
-		showCursor() {},
-	};
-	const tui = new piTui.TuiAltScreen(terminal, false, undefined, { copyOnSelect: false });
-	tui.altScreenActive = true;
-	const chat = new piTui.Container();
-	const doc = new piTui.Container();
-	doc.addChild(chat);
-	const transcript = new piTui.ScrollView(doc, { primary: true, follow: "end" });
-	const editor = new agent.CustomEditor(tui, { borderColor: (s) => s, selectList: {} }, { matches: () => false });
-	tui.setLayoutRoot(
-		new piTui.VStack([
-			{ component: transcript, basis: 0, grow: 1, shrink: 1, minSize: 1 },
-			{ component: editor, basis: "auto", grow: 0, shrink: 1, minSize: 1 },
-		]),
-	);
-	tui.setFocus(editor);
-	editor.actionHandlers = new Map();
-	const { createInteractiveTuiReference } = await import(`${PI}/@earendil-works/pi-coding-agent/dist/modes/interactive/tui-renderer.js`);
-	const tuiProxy = createInteractiveTuiReference(() => tui);
-	let listener;
-	const notes = [];
-	const ctx = {
-		mode: "tui",
-		hasUI: true,
-		cwd: process.cwd(),
-		ui: {
-			theme,
-			setStatus() {},
-			setWidget: (_key, value) => typeof value === "function" && value(tuiProxy, {}),
-			notify: (message, level) => notes.push([level ?? "info", message]),
-			editor: async () => {},
-			custom: () => new Promise(() => {}),
-			onTerminalInput: (fn) => {
-				listener = fn;
-				return () => (listener = undefined);
-			},
-		},
-	};
-	const handlers = new Map();
-	const factory = await loadExtension("src/extension/index.ts");
-	factory({ on: (name, fn) => handlers.set(name, fn), registerCommand() {}, registerEntryRenderer() {}, appendEntry() {} });
-	await handlers.get("session_start")({}, ctx);
-	const frame = () => {
-		tui.doRender();
-		return tui.previousScreen;
-	};
-	/** A neo-pi key. */
-	const press = (data) => {
-		const result = listener(data);
-		frame();
-		return result;
-	};
-	/** A key that pi's viewport handles itself (a scroll), then the frame it asks for. */
-	const key = (data) => {
-		tui.handleTerminalInput(data);
-		return frame();
-	};
-	const plain = () => frame().map((line) => piTui.stripTerminalSequences(line));
-	/** What a terminal resize does: new columns, and an unforced render. */
-	const resize = (columns) => {
-		terminal.columns = columns;
-		tui.requestRender();
-	};
-	return { chat, tui, transcript, terminal, modes: api.getModes(), press, key, frame, plain, notes, resize };
-}
-
-const user = (text) => new agent.UserMessageComponent(text);
-const assistant = (blocks) =>
-	new agent.AssistantMessageComponent({ role: "assistant", content: blocks, stopReason: "stop" }, false, agent.getMarkdownTheme());
-/** Screen rows drawn in reverse video: what pi's selection highlights. */
-const marked = (frame) => frame.flatMap((line, row) => (/\x1b\[7m/.test(line) ? [row] : []));
-/** The plain text of the rows a selection highlights. */
-const highlighted = (frame) => {
-	const rows = marked(frame);
-	return rows.map((row) => piTui.stripTerminalSequences(frame[row] ?? "").trim()).join("\n");
-};
 /** Drag from one screen row to another, and release. */
 const drag = (tui, from, to) => {
 	tui.handleMouseEvent({ x: from.x, y: from.y, button: 0, release: false });
@@ -387,53 +291,35 @@ await checkAsync("a block of table cells is highlighted without the lines betwee
 
 // ── what pi already gets right ───────────────────────────────────────────────
 
-await checkAsync("a drag past the bottom edge scrolls the view and keeps extending", async () => {
-	const { chat, tui, frame } = await boot({ columns: 40, rows: 10 });
-	for (let index = 0; index < 10; index++) chat.addChild(user(`message ${index}`));
-	tui.requestRender(true);
-	frame();
-	tui.getPrimaryScrollView().scrollTo(0, { disableFollow: true });
-	tui.requestRender();
-	frame();
-	const view = tui.getPrimaryScrollView();
-	assert.equal(view.scrollTop, 0, "the view starts at the top");
-	tui.handleMouseEvent({ x: 2, y: 1, button: 0, release: false });
-	const anchor = tui.selectionAnchor.row;
-	tui.handleMouseEvent({ x: 2, y: 8, button: 32, release: false });
-	// The pointer stays past the bottom edge: pi scrolls a line every 50 ms and extends with it.
-	await new Promise((resolve) => setTimeout(resolve, 260));
-	frame();
-	assert.ok(view.scrollTop > 0, `the view scrolled: ${view.scrollTop}`);
-	const bounds = tui.getSelectionBounds();
-	assert.ok(bounds && bounds.end.row > anchor, `the selection extended down: ${bounds && bounds.end.row} > ${anchor}`);
-	const text = tui.getActiveSelectionText();
-	assert.ok(text && text.split("\n").length > 2, `the selection grew with the view: ${JSON.stringify(text)}`);
-	tui.handleMouseEvent({ x: 2, y: 8, button: 0, release: true });
-});
-
-await checkAsync("a drag past the top edge scrolls the view back and keeps extending", async () => {
-	const { chat, tui, frame } = await boot({ columns: 40, rows: 10 });
-	for (let index = 0; index < 10; index++) chat.addChild(user(`message ${index}`));
-	tui.requestRender(true);
-	frame();
-	const view = tui.getPrimaryScrollView();
-	view.scrollTo(12, { disableFollow: true });
-	tui.requestRender();
-	frame();
-	const top = view.scrollTop;
-	assert.ok(top > 0, `the view starts scrolled down: ${top}`);
-	tui.handleMouseEvent({ x: 2, y: 5, button: 0, release: false });
-	const anchor = tui.selectionAnchor.row;
-	tui.handleMouseEvent({ x: 2, y: 0, button: 32, release: false });
-	await new Promise((resolve) => setTimeout(resolve, 260));
-	frame();
-	assert.ok(view.scrollTop < top, `the view scrolled up: ${view.scrollTop} < ${top}`);
-	const bounds = tui.getSelectionBounds();
-	assert.ok(bounds && bounds.start.row < anchor, `the selection extended up: ${bounds && bounds.start.row} < ${anchor}`);
-	const text = tui.getActiveSelectionText();
-	assert.ok(text && text.split("\n").length > 2, `the selection grew with the view: ${JSON.stringify(text)}`);
-	tui.handleMouseEvent({ x: 2, y: 0, button: 0, release: true });
-});
+for (const { edge, start, from, to, down } of [
+	{ edge: "bottom", start: 0, from: 1, to: 8, down: true },
+	{ edge: "top", start: 12, from: 5, to: 0, down: false },
+]) {
+	await checkAsync(`a drag past the ${edge} edge scrolls the view and keeps extending`, async () => {
+		const { chat, tui, frame } = await boot({ columns: 40, rows: 10 });
+		for (let index = 0; index < 10; index++) chat.addChild(user(`message ${index}`));
+		tui.requestRender(true);
+		frame();
+		const view = tui.getPrimaryScrollView();
+		view.scrollTo(start, { disableFollow: true });
+		tui.requestRender();
+		frame();
+		const top = view.scrollTop;
+		assert.ok(down ? top === 0 : top > 0, `the view starts with room to scroll: ${top}`);
+		tui.handleMouseEvent({ x: 2, y: from, button: 0, release: false });
+		const anchor = tui.selectionAnchor.row;
+		tui.handleMouseEvent({ x: 2, y: to, button: 32, release: false });
+		// The pointer stays past the edge: pi scrolls a line every 50 ms and extends with it.
+		await new Promise((resolve) => setTimeout(resolve, 260));
+		frame();
+		assert.ok(down ? view.scrollTop > top : view.scrollTop < top, `the view scrolled: ${top} to ${view.scrollTop}`);
+		const bounds = tui.getSelectionBounds();
+		assert.ok(bounds && (down ? bounds.end.row > anchor : bounds.start.row < anchor), `the selection extended from row ${anchor}: ${bounds?.start.row}..${bounds?.end.row}`);
+		const text = tui.getActiveSelectionText();
+		assert.ok(text && text.split("\n").length > 2, `the selection grew with the view: ${JSON.stringify(text)}`);
+		tui.handleMouseEvent({ x: 2, y: to, button: 0, release: true });
+	});
+}
 
 await checkAsync("streamed output that grows the transcript leaves a selection on its text", async () => {
 	const { chat, tui, frame, plain } = await boot({ columns: 40, rows: 8 });

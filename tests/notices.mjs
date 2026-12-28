@@ -395,30 +395,6 @@ await testAsync("a reload closes the pager on session_shutdown and keeps it clos
 	assert.ok(winOfContext("messages.pager") === undefined, "q did not close the pager reopened after a reload");
 });
 
-test("a visible float is removed before pi switches TUI mode", () => {
-	cleanup();
-	configure({ messages: { view: "float", show: "always", timeout: 100000, history: 500 } });
-	noticeState.clearNotices();
-	neo.notify("switch notice", { kind: "info" });
-	frame();
-	assert.equal(tui.hasOverlay(), true, "the float did not show before the switch");
-	let overlayWhenChecked;
-	const fake = {
-		renderer: {
-			mode: "fullscreen",
-			get hasOverlayEntries() {
-				overlayWhenChecked = tui.hasOverlay();
-				return true;
-			},
-		},
-	};
-	const switched = agent.InteractiveMode.prototype.switchTuiMode.call(fake, "regular");
-	assert.equal(switched, false, "the fake switch unexpectedly succeeded");
-	assert.equal(overlayWhenChecked, false, "switchTuiMode saw the float still in pi-tui's overlay stack");
-	frame();
-	assert.equal(tui.hasOverlay(), true, "the float did not come back after the refused switch");
-});
-
 test("no notice visible leaves the float out of pi-tui's overlay stack", () => {
 	cleanup();
 	configure({ messages: { view: "float", show: "always", timeout: 100000, history: 500 } });
@@ -469,26 +445,6 @@ test("a float row replaces control characters and terminal escapes but keeps its
 	const raw = frame().join("\n");
 	const warningOpen = theme.fg("warning", "X").split("X")[0];
 	assert.ok(raw.includes(warningOpen), "the warning colour neo-pi adds was stripped");
-});
-
-test("the float comes off the renderer when fullscreen ends and draws again on the next mount", () => {
-	cleanup();
-	configure({ messages: { view: "float", show: "always", timeout: 100000, history: 500 } });
-	noticeState.clearNotices();
-	neo.notify("mount float notice", { kind: "warning" });
-	frame();
-	assert.equal(tui.hasOverlay(), true, "the float did not show");
-	const floatWin = winOfContext("msg");
-	assert.ok(floatWin !== undefined, "the float view has no window");
-	// Leaving fullscreen detaches every float: the window stays open, with nothing drawn in regular
-	// mode, and the next mount attaches its overlay again.
-	tui.setLayoutRoot(undefined);
-	assert.equal(tui.hasOverlay(), false, "the float stayed on the renderer after fullscreen ended");
-	assert.ok(api.listWins().includes(floatWin), "leaving fullscreen closed the float window");
-	tui.setLayoutRoot(root);
-	frame();
-	assert.equal(tui.hasOverlay(), true, "the next mount did not attach the float again");
-	assert.match(screen(), /mount float notice/, "the float did not draw on the next mount");
 });
 
 test("a terminal resize resizes the float", () => {
@@ -654,7 +610,6 @@ await testAsync("session_shutdown closes the pager and keeps notices and history
 		"session_shutdown dropped the history",
 	);
 });
-
 
 cleanup();
 finish("neo-pi notices");

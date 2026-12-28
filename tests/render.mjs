@@ -196,12 +196,6 @@ async function open({ cells = 6, start = "fullscreen", pill = true, focused, ren
 	};
 }
 
-function elapsed(step, count) {
-	const start = performance.now();
-	for (let i = 0; i < count; i++) step();
-	return (performance.now() - start) / count;
-}
-
 await test("the focus tint follows the renderer pi builds when /settings changes the TUI mode", async () => {
 	const s = await open({ cells: 6 });
 	try {
@@ -251,24 +245,6 @@ await test("keys keep working after a switch, and /reload keeps the tint and the
 	} finally {
 		s.close();
 	}
-});
-
-await test("a painted frame and a keypress cost time linear in the transcript size", async () => {
-	const small = await open({ cells: 250 });
-	const at250 = { frame: elapsed(() => small.frame(), 10), key: elapsed(() => small.send("k"), 10) };
-	small.close();
-	const big = await open({ cells: 1000 });
-	const at1000 = { frame: elapsed(() => big.frame(), 10), key: elapsed(() => big.send("k"), 10) };
-	big.close();
-	const f = (n) => n.toFixed(2);
-	console.log(`       250 cells: frame=${f(at250.frame)}ms keypress=${f(at250.key)}ms`);
-	console.log(`      1000 cells: frame=${f(at1000.frame)}ms keypress=${f(at1000.key)}ms`);
-	// Within one 60 Hz frame. The quadratic walk this guards against took 32 ms here; a tighter
-	// bound measures the machine's load, not the code.
-	assert.ok(at1000.frame < 16, `a frame at 1000 cells stays under 16ms: ${f(at1000.frame)}ms`);
-	assert.ok(at1000.key < 16, `a keypress at 1000 cells stays under 16ms: ${f(at1000.key)}ms`);
-	// Four times the cells is four times the work; the square would be sixteen.
-	assert.ok(at1000.frame < at250.frame * 10, `frames scale with the cells, not their square: ${f(at1000.frame / at250.frame)}x`);
 });
 
 await test("a cell inside a padded Box is located at its padded row and column", async () => {

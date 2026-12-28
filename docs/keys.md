@@ -481,5 +481,6 @@ instead of swallowing it.
 ## Tests
 
 `tests/core.mjs` covers layering, masking, aliases, scopes, conflicts and the cursor with no
-pi involved. `tests/config.mjs` covers both config files. `tests/keys.mjs` and
-`tests/keys-review.mjs` cover the host, the caret and the pointer under real components.
+pi involved. `tests/config.mjs` covers both config files. `tests/keys.mjs`,
+`tests/caret.mjs` and `tests/pointer.mjs` cover the host, the caret and the pointer under real
+components.

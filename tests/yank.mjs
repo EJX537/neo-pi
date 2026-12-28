@@ -5,27 +5,16 @@
  * stronger tint for a moment and names what it took in pi's flash; an empty copy keeps the
  * warning. Real pi components under pi-tui's real fullscreen renderer, keys through neo-pi's host.
  */
+
 import assert from "node:assert/strict";
-import { mkdtempSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { createReporter, jiti, loadExtension, PI, TUI_ENTRY } from "./harness.mjs";
+import { createReporter, jiti, src } from "./harness.mjs";
+import { agent, api, boot, captureCopies, piTui, theme, user } from "./support/session.mjs";
 
-const piTui = await import(TUI_ENTRY);
-const agent = await import(`${PI}/@earendil-works/pi-coding-agent/dist/index.js`);
-const themeModule = await import(`${PI}/@earendil-works/pi-coding-agent/dist/modes/interactive/theme/theme.js`);
-// Load the theme before pointing pi at an empty agent dir, where no custom theme exists.
-const theme = themeModule.getThemeByName("catppuccin-mocha") ?? themeModule.getThemeByName("dark");
-themeModule.setThemeInstance(theme);
-process.env.PI_CODING_AGENT_DIR = mkdtempSync(`${tmpdir()}/neo-pi-yank-`);
-const { check, checkAsync, finish } = createReporter();
+const { checkAsync, finish } = createReporter();
+const { copies, lastCopy, settle } = await captureCopies();
+const { copyLabel } = await jiti.import(src("src/defaults/visual.ts"));
+const { focusTints } = await jiti.import(src("src/host/focus.ts"));
 
-const api = await jiti.import(new URL("../src/api/index.ts", import.meta.url).pathname);
-const { clipboard, copyLabel } = await jiti.import(new URL("../src/defaults/visual.ts", import.meta.url).pathname);
-const { focusTints } = await jiti.import(new URL("../src/host/focus.ts", import.meta.url).pathname);
-const copies = [];
-clipboard.write = async (text) => void copies.push(text);
-const lastCopy = () => copies.at(-1);
-const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const tints = focusTints(theme, undefined);
@@ -34,81 +23,6 @@ const focusBg = tints.focus.ansi(theme.colors.userMessageBg);
 const flashBg = tints.flash.ansi(theme.colors.userMessageBg);
 const promptFlashBg = tints.flash.ansi(undefined);
 
-/** A fullscreen pi with neo-pi loaded: a transcript to fill and a prompt. */
-async function boot({ columns = 40, rows = 16 } = {}) {
-	const terminal = {
-		columns,
-		rows,
-		out: [],
-		write(data) {
-			this.out.push(data);
-		},
-		start() {},
-		stop() {},
-		hideCursor() {},
-		showCursor() {},
-	};
-	// pi passes this option; its default label names ctrl+end.
-	const tui = new piTui.TuiAltScreen(terminal, false, undefined, { scrollToEndIndicator: () => " ↓ " });
-	tui.altScreenActive = true;
-	const chat = new piTui.Container();
-	const doc = new piTui.Container();
-	doc.addChild(chat);
-	const transcript = new piTui.ScrollView(doc, { primary: true, follow: "end" });
-	const editor = new agent.CustomEditor(tui, { borderColor: (s) => s, selectList: {} }, { matches: () => false });
-	editor.focused = true;
-	const root = new piTui.VStack([
-		{ component: transcript, basis: 0, grow: 1, shrink: 1, minSize: 1 },
-		{ component: editor, basis: "auto", grow: 0, shrink: 1, minSize: 1 },
-	]);
-	tui.setLayoutRoot(root);
-	tui.setFocus(editor);
-	editor.actionHandlers = new Map();
-	// pi hands extensions a proxy of its renderer, never the renderer itself (interactive-mode.js).
-	const { createInteractiveTuiReference } = await import(`${PI}/@earendil-works/pi-coding-agent/dist/modes/interactive/tui-renderer.js`);
-	const tuiProxy = createInteractiveTuiReference(() => tui);
-	let listener;
-	const notes = [];
-	const ctx = {
-		mode: "tui",
-		hasUI: true,
-		cwd: process.cwd(),
-		ui: {
-			theme,
-			setStatus() {},
-			setWidget: (_key, value) => typeof value === "function" && value(tuiProxy, {}),
-			notify: (message, level) => notes.push([level ?? "info", message]),
-			editor: async () => {},
-			custom: () => new Promise(() => {}),
-			onTerminalInput: (fn) => {
-				listener = fn;
-				return () => (listener = undefined);
-			},
-		},
-	};
-	const handlers = new Map();
-	const factory = await loadExtension("src/extension/index.ts");
-	factory({ on: (name, fn) => handlers.set(name, fn), registerCommand() {}, registerEntryRenderer() {}, appendEntry() {} });
-	await handlers.get("session_start")({}, ctx);
-	const frame = () => {
-		tui.doRender();
-		return tui.previousScreen;
-	};
-	const press = (data) => {
-		const result = listener(data);
-		frame();
-		return result;
-	};
-	const plain = () => frame().map((line) => piTui.stripTerminalSequences(line));
-	/** A fresh frame: the focus providers read the transcript's last render. */
-	const redraw = () => {
-		tui.requestRender(true);
-		return frame();
-	};
-	return { chat, tui, editor, modes: api.getModes(), press, frame, plain, redraw, notes, handlers };
-}
-
-const user = (text) => new agent.UserMessageComponent(text);
 /** Screen rows of `cell` that are in view. */
 const rowsOf = (modes, cell) => {
 	const span = modes.contentSpan(cell);
@@ -136,21 +50,6 @@ await checkAsync("y in session normal copies the cell under the cursor, and says
 	assert.deepEqual(modes.current(), { context: "session", mode: "normal" }, "y copies without entering visual");
 });
 
-await checkAsync("y in the session copies every cell it walks over with V, blank-line separated", async () => {
-	const { chat, modes, press, redraw } = await boot();
-	const first = user("message one");
-	chat.addChild(first);
-	chat.addChild(new piTui.Spacer(1));
-	chat.addChild(user("message two"));
-	redraw();
-	modes.setPath([first], "session");
-	press("V");
-	press("j");
-	press("y");
-	await settle();
-	assert.equal(lastCopy(), "message one\n\nmessage two");
-});
-
 await checkAsync("y in the message context copies the whole message, where the caret selects one character", async () => {
 	const { chat, modes, press, plain, redraw, tui } = await boot();
 	const first = user("message one\nsecond line");
@@ -163,19 +62,8 @@ await checkAsync("y in the message context copies the whole message, where the c
 	await settle();
 	assert.equal(lastCopy(), "message one\nsecond line", `the whole message: ${JSON.stringify(lastCopy())}`);
 	assert.deepEqual(modes.current(), { context: "session.message", mode: "normal" }, "y keeps the caret where it was");
-	assert.deepEqual(flashLabels(plain()), ["Copied 2 lines"]);
-});
-
-await checkAsync("y in the message keeps the caret's position for the next motion", async () => {
-	const { chat, modes, press, redraw, tui } = await boot();
-	const first = user("message one\nsecond line");
-	chat.addChild(first);
-	redraw();
-	modes.setPath([first], "session");
-	press("l");
-	press("y");
-	await settle();
 	assert.equal(tui.getActiveSelectionText(), "m", "the caret is still one character, on the same cell");
+	assert.deepEqual(flashLabels(plain()), ["Copied 2 lines"]);
 });
 
 await checkAsync("y on an assistant message has no leading blank line, and the label counts what it took", async () => {
@@ -207,8 +95,8 @@ await checkAsync("y on an assistant message has no leading blank line, and the l
 	assert.deepEqual(flashLabels(plain()), [`Copied ${copy.split("\n").length} lines`], "the label counts the lines it copied");
 });
 
-await checkAsync("y in input:normal copies the prompt's text, and says how many characters", async () => {
-	const { editor, modes, press, plain } = await boot();
+await checkAsync("y in input:normal copies the prompt's text, says how many characters, and flashes the prompt", async () => {
+	const { editor, modes, press, plain, frame } = await boot();
 	editor.setText("alpha beta");
 	modes.focus("input", "insert");
 	// input:normal is off by default; turn it on the way neo-pi.ts would.
@@ -219,6 +107,9 @@ await checkAsync("y in input:normal copies the prompt's text, and says how many 
 	await settle();
 	assert.equal(lastCopy(), "alpha beta");
 	assert.deepEqual(flashLabels(plain()), ["Copied 10 chars"]);
+	assert.ok(rowsWith(frame(), promptFlashBg).length > 0, "the prompt carries the flash tint");
+	await wait(350);
+	assert.deepEqual(rowsWith(frame(), promptFlashBg), [], "the flash ends");
 	offMode();
 	modes.focus("session");
 });
@@ -295,6 +186,7 @@ await checkAsync("V and y flash the whole range of cells, and y in visual mode l
 	press("j");
 	press("y");
 	await settle();
+	assert.equal(lastCopy(), "message one\n\nmessage two", "the cells are not separated by a blank line");
 	assert.deepEqual(modes.current(), { context: "session", mode: "normal" }, "y leaves visual cells");
 	const flashed = rowsWith(frame(), flashBg);
 	for (const cell of [first, second]) {
@@ -359,21 +251,6 @@ await checkAsync("v and y in the prompt flash the characters copied, not the who
 	const flashed = rowsWith(screen, promptFlashBg);
 	assert.equal(flashed.length, 1, `one row flashes: ${flashed}`);
 	assert.equal(textOn(screen[flashed[0]], promptFlashBg), "al", "only the copied characters carry the flash");
-	await wait(350);
-	assert.deepEqual(rowsWith(frame(), promptFlashBg), [], "the flash ends");
-	offMode();
-	modes.focus("session");
-});
-
-await checkAsync("a prompt copy flashes the prompt's rows", async () => {
-	const { editor, modes, press, frame } = await boot();
-	editor.setText("alpha beta");
-	modes.focus("input", "insert");
-	const offMode = api.setLayer({ source: "t.yank.flash-prompt", priority: 100, modes: { input: { normal: true } } });
-	press("\x1b");
-	press("y");
-	await settle();
-	assert.ok(rowsWith(frame(), promptFlashBg).length > 0, "the prompt carries the flash tint");
 	await wait(350);
 	assert.deepEqual(rowsWith(frame(), promptFlashBg), [], "the flash ends");
 	offMode();
