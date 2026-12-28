@@ -36,6 +36,13 @@ export interface AttachOptions {
 	reveal?: boolean;
 }
 
+/** Rows attached below a cell now, as `attachments` lists them. */
+export interface AttachedRows {
+	readonly cell: Component;
+	readonly component: Component;
+	readonly slot?: string;
+}
+
 /** One live attachment. Focus reads `needsReveal` to keep growing rows in the scroll view. */
 export interface Attachment {
 	readonly cell: Component;
@@ -105,6 +112,14 @@ export function clearAttachHost(owner: object): void {
 /** Every live attachment, for Focus to reveal the ones whose rows grew. */
 export function liveAttachments(): readonly Attachment[] {
 	return [...state().attachments.values()].filter((attachment) => !attachment.ended);
+}
+
+/**
+ * Every set of rows attached to a cell now, whichever extension attached it. Ask before taking a cell
+ * out of the transcript: that ends what is attached to it.
+ */
+export function attachments(): readonly AttachedRows[] {
+	return liveAttachments().map(({ cell, component, slot }) => ({ cell, component, slot }));
 }
 
 const NOOP_HANDLE: AttachHandle = { close() {} };

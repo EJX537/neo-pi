@@ -42,6 +42,7 @@
 	"scripts": {
 		"check": "tsc --noEmit -p tsconfig.json",
 		"test": "node scripts/test.mjs",
+		"profile": "node scripts/profile.mjs",
 		"check:patches": "node scripts/check-patches.mjs"
 	},
 	"peerDependencies": {

@@ -263,6 +263,16 @@ export const showSessionSelector = target<InteractivePickerInternals, [], void>(
 	key: "showSessionSelector",
 });
 
+/**
+ * pi's model selector: `/model` with no search term, `/model <term>` with no exact match, and the
+ * `app.model.select` key. An extension may replace it.
+ */
+export const showModelSelector = target<InteractivePickerInternals, [initialSearchInput?: string], void>({
+	id: "InteractiveMode.showModelSelector",
+	host: () => InteractiveMode.prototype,
+	key: "showModelSelector",
+});
+
 /** The private `InteractiveMode` state that a reload layer reads. */
 export interface InteractiveReloadInternals {
 	/** pi's one-line notice above the prompt: the same slot its own refusals use. */
@@ -718,6 +728,7 @@ export const staticTargets: Target<any, any, any>[] = [
 	interactiveToolDefinition,
 	showTreeSelector,
 	showSessionSelector,
+	showModelSelector,
 	interactiveReloadCommand,
 	interactiveShowError,
 	interactiveShowWarning,

@@ -165,6 +165,9 @@ container entry that is the cell itself or a single-child wrapper (`child` field
 `MouseRegion` around a thinking block. Outside fullscreen, and before pi-tui 1.11,
 `attachBelow` does nothing and returns a handle whose `close` does nothing.
 
+`neo.ui.attachments()` lists the rows attached now, as `{ cell, component, slot }`, whichever extension
+attached them. Ask it before you take a cell out of the transcript, since that ends its attachments.
+
 The layer sits on `Container[RENDER_CHILD_LINES]` (`src/host/attach.ts`, owner
 `neo-pi.attach`) and returns the same wrapped child-lines record while the base record and every
 attachment's lines array stay unchanged. Its registry and host live on `globalThis` under

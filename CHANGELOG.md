@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **`ui.attachments()`** lists the rows attached below cells now, so an extension that takes cells out
+  of the transcript can leave the ones another extension is using.
+- **`patch.showModelSelector`** is a patch target: an extension can open its own view in place of pi's
+  model selector.
+
 ## 0.1.7
 
 The api does not change.

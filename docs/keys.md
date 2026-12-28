@@ -286,6 +286,36 @@ In the session's normal mode, `g <` (g then <) runs `notices.pager` and opens th
 history pager; `/neo-pi messages` opens the same pager. In the `messages.pager` context,
 `q` and escape close it, and `j`, `k`, `ctrl+d`, `ctrl+u`, `g g` and `G` scroll it.
 
+### pi's actions as commands
+
+Each of pi's app keybindings below is a neo-pi command under its pi id
+(`APP_ACTIONS` in `src/defaults/index.ts`). A command runs pi's own handler, and a
+pi without that handler gets a warning. The ones with no default key are there to
+bind in `neo-pi.json` or `neo-pi.ts`:
+
+```json
+{ "bindings": { "session:normal": { "<leader> o": "app.tools.expand" } } }
+```
+
+| Command | What it does | Default key |
+| --- | --- | --- |
+| `app.interrupt` | Cancel | `<leader> c` |
+| `app.session.tree` | Tree | `<leader> t` |
+| `app.session.fork` | Fork | `<leader> f` |
+| `app.session.resume` | Resume | `<leader> R` |
+| `app.session.new` | New session | `<leader> n` |
+| `app.model.select` | Model | `<leader> m` |
+| `app.editor.external` | External editor | `<leader> e` |
+| `app.message.copy` | Copy last message | `<leader> y` |
+| `app.clear` | Clear prompt | none |
+| `app.suspend` | Suspend | none |
+| `app.thinking.cycle` | Cycle thinking level | none |
+| `app.thinking.toggle` | Toggle thinking blocks | none |
+| `app.model.cycleForward` | Next model | none |
+| `app.model.cycleBackward` | Previous model | none |
+| `app.tools.expand` | Toggle tool output | none |
+| `app.message.dequeue` | Restore queued messages | none |
+
 ### Visual modes
 
 | Key | Context | Mode | Selects |
@@ -446,8 +476,9 @@ export function installView(view: View): () => void {
 
 To open the view instead of pi's picker in fullscreen, layer on `neo.patch.showTreeSelector` and
 return without `next`. For the session picker, use `neo.defaults.RESUME` and
-`neo.patch.showSessionSelector`. An `unbound` hook can also type the character into a filter
-instead of swallowing it.
+`neo.patch.showSessionSelector`. `neo.patch.showModelSelector` layers on the model selector that
+bare `/model` and the `app.model.select` key open; its `searchInput` argument is `/model`'s term.
+An `unbound` hook can also type the character into a filter instead of swallowing it.
 
 ## Pitfalls
 

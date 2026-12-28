@@ -61,7 +61,7 @@ npm test               # layers' own checks on private fields
 | Unexported class | `wheelScrollNext(tui)` | host reached through a live instance's prototype |
 | Optional method | `componentHandleMouse(proto)` | `fallback` stands in when the host has none |
 | Async method | `interactiveInit` | `async around`, `await next()`; a rejection is not caught |
-| Picker replacement | `showTreeSelector`, `showSessionSelector` | a layer that returns without `next` keeps pi's picker closed; `next(…)` opens it, for example in regular mode |
+| Picker replacement | `showTreeSelector`, `showSessionSelector`, `showModelSelector` | a layer that returns without `next` keeps pi's picker closed; `next(…)` opens it, for example in regular mode |
 | Read only | `interactiveToolDefinition` | no layer; `original` gives pi's method, called with another `this` |
 | Refusal | `interactiveReloadCommand`, `sessionReload` | return without `next`; a layer that throws before `next` is dropped, and pi's method runs |
 

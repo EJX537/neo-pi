@@ -250,6 +250,8 @@ test("a slot stands beside the other rows on a cell, and rows that do not reveal
 	closeAll.push(bandHandle, otherHandle);
 	frame();
 	assert.equal(topOf(band), topOf(other) + 1, "rows without a slot come first");
+	const listed = () => attach.attachments().filter((each) => each.cell === cell).map(({ component, slot }) => [component, slot]);
+	assert.deepEqual(listed(), [[band, "band"], [other, undefined]]);
 	const next = new Box(["the next band"]);
 	const nextHandle = attach.attachBelow(cell, next, { slot: "band", reveal: false });
 	closeAll.push(nextHandle);
@@ -258,6 +260,7 @@ test("a slot stands beside the other rows on a cell, and rows that do not reveal
 	assert.ok(topOf(other) !== undefined, "and leaves the other rows");
 	nextHandle.close();
 	otherHandle.close();
+	assert.deepEqual(listed(), [], "closed rows are not listed");
 	view().scrollTo(0, { disableFollow: true });
 	frame();
 	const far = attach.attachBelow(cells[5], band, { slot: "band", reveal: false });

@@ -354,7 +354,7 @@ and pi's own jiti, which `host/code-config.ts` resolves from `getPackageDir()` t
 | a dynamic import names a literal path | reports a concatenation and a template with a substitution rather than passing them |
 | another extension imports `neo-pi`, and nothing under it | refuses a relative path into `neo-pi/` and any `neo-pi/` subpath |
 | nothing outside `neo-pi/` names `assistantUpdateContent` or "`AssistantMessageComponent.updateContent`" | neo-pi owns that target; register a splitter instead |
-| `showTreeSelector` and `showSessionSelector` stay open | neo-pi only declares them, so an extension that replaces a picker may layer on them |
+| `showTreeSelector`, `showSessionSelector` and `showModelSelector` stay open | neo-pi only declares them, so an extension that replaces a picker may layer on them |
 
 The scan reads static imports and re-exports, `import()`, `require()`, `jiti.import`, a path
 held in a `const`, `let` or `var`, and a template literal without a substitution.
@@ -408,6 +408,7 @@ The shapes, the layer order on shared targets and the list of users are in
 | `npm run check` | `tsc --noEmit` over `src/` |
 | `npm test` | every suite under `tests/`, one process each and several at a time; `node scripts/test.mjs windows keys` runs the suites named, and `windows` is every `windows-*` suite. `TEST_JOBS` sets how many run at once |
 | `npm run check:patches` | every target in `src/patch/targets.ts` still resolves on this pi, except one whose `since` names a later pi |
+| `npm run profile` | CPU, retained heap and GC beside pi without neo-pi, over the fake-terminal TUI; `--frames`, `--entries` and `--keys` change the workload |
 
 The suites load neo-pi through jiti with pi's own alias map, from `tests/harness.mjs`. A suite covers
 one area and takes its screen from `tests/support/`: `windows.mjs` mounts neo-pi's windows over pi's
@@ -472,8 +473,8 @@ install under `~/.pi/agent/install/releases/<version>/node_modules`.
 - **A layer that throws is dropped for the rest of the process.**
 - **Do not patch `AssistantMessageComponent.updateContent` from another extension.** Register a
   block splitter. The consumer tree's boundary test refuses the patch.
-- **Never patch pi's pickers from neo-pi.** `showTreeSelector` and `showSessionSelector` stay
-  open for the extensions that replace them.
+- **Never patch pi's pickers from neo-pi.** `showTreeSelector`, `showSessionSelector` and
+  `showModelSelector` stay open for the extensions that replace them.
 - **A hold whose release never runs refuses every reload until pi restarts.** The command
   `/neo-pi force-reload` drops every hold, and names the ones it dropped.
 - **`openWin` for a split throws outside fullscreen.** So does `openLayout`; a window has no
