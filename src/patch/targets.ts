@@ -273,6 +273,13 @@ export const showModelSelector = target<InteractivePickerInternals, [initialSear
 	key: "showModelSelector",
 });
 
+/** pi's scoped models screen: `/scoped-models`. An extension may replace it. */
+export const showScopedModelsSelector = target<InteractivePickerInternals, [], void>({
+	id: "InteractiveMode.showModelsSelector",
+	host: () => InteractiveMode.prototype,
+	key: "showModelsSelector",
+});
+
 /** The private `InteractiveMode` state that a reload layer reads. */
 export interface InteractiveReloadInternals {
 	/** pi's one-line notice above the prompt: the same slot its own refusals use. */
@@ -729,6 +736,7 @@ export const staticTargets: Target<any, any, any>[] = [
 	showTreeSelector,
 	showSessionSelector,
 	showModelSelector,
+	showScopedModelsSelector,
 	interactiveReloadCommand,
 	interactiveShowError,
 	interactiveShowWarning,

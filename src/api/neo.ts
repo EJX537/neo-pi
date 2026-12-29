@@ -25,9 +25,9 @@ import { editsText, isMainEditor, isPaste } from "../host/keys.ts";
 import { frameRect } from "../host/locate.ts";
 import { getModes, onCommand, registerFocusProvider, registerSurface, subscribe } from "../host/surfaces.ts";
 import { Tint, tintRow } from "../host/tint.ts";
-import { toolDefinition } from "../patch/interactive.ts";
+import { interactiveMode, toolDefinition } from "../patch/interactive.ts";
 import { original, patch } from "../patch/patch.ts";
-import { componentHandleMouse, componentRender, interactiveInit, sessionBuildIndex, sessionPreparePrompt, sessionRewriteFile, sessionSystemPrompt, showModelSelector, showSessionSelector, showTreeSelector, terminalWrite, tuiPrepareKitty } from "../patch/targets.ts";
+import { componentHandleMouse, componentRender, interactiveInit, sessionBuildIndex, sessionPreparePrompt, sessionRewriteFile, sessionSystemPrompt, showModelSelector, showScopedModelsSelector, showSessionSelector, showTreeSelector, terminalWrite, tuiPrepareKitty } from "../patch/targets.ts";
 import { captureTui } from "../patch/tui.ts";
 import { notify } from "../notices/notify.ts";
 import { registerUserCellRenderer } from "../user/cell.ts";
@@ -115,7 +115,7 @@ export const neo = {
 	keys: { ANY, EXTENSION_PRIORITY, NATIVE_PRIORITY, Tint, activeHolds, claimIndicator, editsText, editorFocused, focusTints, formatMode, getModes, holdReload, isMainEditor, isPaste, onCommand, onIndicatorClaim, registerCommand, registerContext, registerFocusProvider, registerMode, registerSurface, runAction, runSlash, setLayer, subscribe, tintRow },
 	cells: { cellActions, cellTypeOf, copyPngToClipboard, entryOf, markdownFields, registerBlockSplitter, registerCell, registerCellAction, registerCodeRenderer, registerUserCellRenderer, sessionCell },
 	copy: { COPY_SELECTION, SELECTION_COLUMNS, SELECTION_OFFSET, SELECTION_ROWS, insideMargin },
-	patch: { captureTui, componentHandleMouse, componentRender, interactiveInit, original, patch, sessionBuildIndex, sessionPreparePrompt, sessionRewriteFile, sessionSystemPrompt, showModelSelector, showSessionSelector, showTreeSelector, terminalWrite, toolDefinition, tuiPrepareKitty },
+	patch: { captureTui, componentHandleMouse, componentRender, interactiveInit, interactiveMode, original, patch, sessionBuildIndex, sessionPreparePrompt, sessionRewriteFile, sessionSystemPrompt, showModelSelector, showScopedModelsSelector, showSessionSelector, showTreeSelector, terminalWrite, toolDefinition, tuiPrepareKitty },
 	defaults: { PICKER, RESUME, TREE, isCell, messageOf },
 	ui: { BandedLines, Clipped, CutLines, FoldList, Indent, Lines, NERD_FONTS, Row, SPINNER, SPINNER_FRAME_MS, TONES, activeChip, attachBelow, attachments, band, contains, earlierLines, expandKey, fit, formatDuration, frame, frameContentColumns, frameInner, frameLines, frameRect, glass, inactiveChip, installGlass, keepBackground, liveWord, moreCount, moreLines, onPointer, oneLine, outputPad, registerTool, reopenBackground, requestRepaint, spinnerFrame, toneOf, toolBox, toolGlyph, toolGlyphChar, toolLabel, trimBlank, truncate },
 	windows: { bufDelete, bufRedraw, createBuf, footerBuf, getCurrentWin, holdPrompt, listBufs, listWins, on, openLayout, openWin, promptBuf, rectOf, sessionBuf, setCurrentWin, statusBuf, winClose, winMove, winScroll, winSetBuf, winSetConfig },
