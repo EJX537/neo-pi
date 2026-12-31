@@ -89,6 +89,7 @@ Equal orders run the later registration outside. `=` joins owners of the same or
 | `ScrollView.updateLayout` | `neo-pi.focus` (0) |
 | `Container.renderChildLines` | `neo-pi.attach` (0), `neo-pi.resize` (-10) |
 | `TuiBase.handleTerminalInput` | `neo-pi.resize` (0) |
+| `Editor.handleInput` | `neo-pi.autocomplete` (0) |
 | `InteractiveMode.addMessageToChat` | `neo-pi.messages` (0) |
 | `InteractiveMode.switchTuiMode` | `neo-pi.windows` (0) |
 | `InteractiveMode.init` | `neo-pi.interactive` (0) |
@@ -117,13 +118,14 @@ neo-pi's own layers, by owner. The files are under `src/`.
 | `neo-pi.focus` | `host/focus.ts` | `applySearchHighlights` (the tint), `dispatchMouseToOverlay` (the pointer's place), `doRender` and `ScrollView.updateLayout` (the scroll settle) |
 | `neo-pi.attach` | `host/attach.ts` | `Container.renderChildLines` |
 | `neo-pi.renderer` | `host/renderer.ts` | `TuiBase.start` |
+| `neo-pi.autocomplete` | `host/autocomplete.ts` | `Editor.handleInput`, which refreshes an open menu after a key that changed the text |
 | `neo-pi.resize` | `resize/index.ts` | `doRender`, `Container.renderChildLines` and `handleTerminalInput` |
 | `neo-pi.windows` | `windows/mount.ts` | the six targets in `docs/windows.md`, "Leaving fullscreen", and the `render` of the dock's part above the prompt |
 | `neo-pi.live` | `live/layer.ts` | `applyLineResets` and `prepareTextLine` |
 | `neo-pi.notices` | `notices/source.ts` | `showError`, `showWarning` and `showStatus` |
+| `neo-pi.viewer` | `viewer/click.ts` | `dispatchMouseToLayout`: a left click on an inline image |
 | `neo-pi.wheel` | `wheel/index.ts` | `parseSgrMouseEvent` and `WheelScrollAccelerator.next` |
 | `neo-pi.display.image-downscale` | `display/image-downscale.ts` | `Image.render`: lends a resized PNG for the length of pi's render |
-| `neo-pi.viewer` | `viewer/click.ts` | `dispatchMouseToLayout`: a left click on an inline image |
 | `neo-pi.display.fallback-title` | `display/fallback-title.ts` | `ToolExecutionComponent.createCallFallback`; the thinking label is pi's own Markdown transformer, not a patch |
 | `neo-pi.interactive` | `patch/interactive.ts` | `InteractiveMode.init`, which keeps the instance a preview reads its tool renderers from |
 | `neo-pi.messages` | `patch/messages.ts` | `InteractiveMode.addMessageToChat` |

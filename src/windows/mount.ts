@@ -13,7 +13,7 @@
  * window that is really on the left.
  *
  * A layout that covers the screen hides the dock windows, and the tree gets every row. They come
- * back while the user needs the prompt: the prompt they are typing into, or a dialog in its place.
+ * back while the user types into the prompt, and the prompt's window alone while a dialog has its place.
  * Each frame decides whether that is the case, through the `visible` predicate of the dock windows'
  * stack entries, so pi's next paint shows it: nothing pi does has to call in. A prompt the user needs
  * while no window shows it is mounted below the tree, so a dialog stays answerable.
@@ -31,7 +31,7 @@ import { componentRender, interactiveSwitchTuiMode, layoutMouseDispatch, overlay
 import { leftOfColumn, withoutImages } from "../ui/images.ts";
 import { attachFloats, detachFloats } from "./floats.ts";
 import { endingAt, runDown } from "./separator.ts";
-import { type CoverEntry, isFloat, type Mount, type Rect, type SeparatorRect, state } from "./state.ts";
+import { type CoverEntry, type DockShown, isFloat, type Mount, type Rect, type SeparatorRect, state } from "./state.ts";
 import { auto, componentOf, leaves, shared, splits, staleSeparators } from "./tree.ts";
 import { PROMPT_CONTEXT, SESSION_CONTEXT } from "./types.ts";
 import type { Window } from "./types.ts";
@@ -204,7 +204,7 @@ function promptBelow(mount: Mount): boolean {
 	const tree = state().tree;
 	if (!tree || leaves(tree).some((leaf) => leaf.win.buf === state().prompt)) return false;
 	if (mount.promptHidden()) return false;
-	return promptNeeded(mount);
+	return promptNeeded();
 }
 
 /**
@@ -279,23 +279,31 @@ export function releaseScreen(token: object): boolean {
 }
 
 /**
- * Whether the dock windows stay hidden while a layout covers the screen. The prompt the user is
- * typing into has to be seen, and so does a dialog in its place: pi draws `select`, `confirm`,
- * `input` and `editor` there, over the editor slot. The three dock windows come back together for
- * those two only: a status line, a queued message or a widget would bring the prompt with it. They
- * wait until the layout closes.
+ * The dock windows that draw now. While a layout covers the screen, a dialog brings back the
+ * prompt's window alone: pi draws `select`, `confirm`, `input` and `editor` in the editor's slot,
+ * and the status and footer rows around it belong to the log the layout covers. The user typing into
+ * the prompt brings back all three. A status line, a queued message or a widget brings back none.
  */
-function dockHidden(mount: Mount): boolean {
-	return covering() && !promptNeeded(mount);
+function dockShown(): DockShown {
+	if (!covering()) return "all";
+	if (dialogOpen()) return "prompt";
+	return typingPrompt() ? "all" : "none";
 }
 
 /**
- * Whether the user needs the prompt's view: a dialog, an input or pi's own picker took the main
- * editor out of it, or the user is typing into the prompt.
+ * Whether the user needs the prompt's view: a dialog has its slot, or the user is typing into it.
  */
-function promptNeeded(mount: Mount): boolean {
+function promptNeeded(): boolean {
+	return dialogOpen() || typingPrompt();
+}
+
+/** Whether a dialog, an input or pi's own picker took the main editor out of the prompt's view. */
+function dialogOpen(): boolean {
 	const prompt = state().prompt.component;
-	if (prompt && !holdsPrompt(prompt)) return true;
+	return prompt !== undefined && !holdsPrompt(prompt);
+}
+
+function typingPrompt(): boolean {
 	return getModes()?.current().context === PROMPT_CONTEXT;
 }
 
@@ -353,8 +361,8 @@ function adopt(tui: TuiAltScreen, root: Component): void {
 		root,
 		promptMinSize,
 		built: new WeakSet(),
-		hiding: false,
-		hidden: () => dockHidden(mount),
+		dockDrawn: "all",
+		dock: dockShown,
 		promptHidden: () => hidesPrompt(),
 		rects: new Map(),
 		separators: [],
@@ -542,9 +550,9 @@ function record(tui: TuiAltScreen, root: LayoutBoxInternals): void {
 	const tree = state().tree;
 	// The dock windows were hidden or shown since the last frame: the next frame lays the tree out
 	// again, and the panes learn the rows they now have.
-	const hiding = dockHidden(mount);
-	if (hiding !== mount.hiding) {
-		mount.hiding = hiding;
+	const dock = dockShown();
+	if (dock !== mount.dockDrawn) {
+		mount.dockDrawn = dock;
 		mount.tui.requestRender();
 	}
 	// A prompt the user needs while no window shows it goes below the tree, which is another root.

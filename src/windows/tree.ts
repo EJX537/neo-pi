@@ -8,7 +8,7 @@
  * an edge (`isEdge`), a dock window in a column or a child sized to its content, holds none: pi's
  * dock draws no line above the prompt either.
  *
- * The dock's windows are hidden while a covering layout does not need them (`Mount.hidden`): their
+ * The dock's windows are hidden while a covering layout does not need them (`Mount.dock`): their
  * entries carry pi's `visible` predicate, so a frame decides it without a new root.
  */
 
@@ -105,15 +105,17 @@ export function separatorCells(split: SplitNode): number {
 }
 
 /**
- * Whether a node draws on this frame: a dock window is hidden while `Mount.hidden` says so, and the
- * prompt's window while `Mount.promptHidden` says so. Read at layout time, through pi's `visible`
+ * Whether a node draws on this frame: a dock window draws while `Mount.dock` names it, and the
+ * prompt's window hides while `Mount.promptHidden` says so. Read at layout time, through pi's `visible`
  * predicate, so the window's buffer is the one it has then.
  */
 export function drawn(node: Node): boolean {
 	if (node.kind !== "win" || !isDockBuf(node.win.buf)) return true;
 	const mount = state().mount;
-	if (mount?.hidden() === true) return false;
-	return !(node.win.buf === state().prompt && mount?.promptHidden() === true);
+	if (mount === undefined) return true;
+	const shown = mount.dock();
+	if (node.win.buf === state().prompt) return shown !== "none" && !mount.promptHidden();
+	return shown === "all";
 }
 
 /** Rebuild a split's stack from its children, after the tree, a view or the separators changed. */

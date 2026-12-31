@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+## 0.2.1
+
+- **`openWin` takes `size: "auto"`** for a split `above` or `below`: a window as tall as its content.
+- A dialog over a layout that covers the screen draws alone. It brought the whole dock back, so the
+  footer showed below it.
+- **Deleting a word or a line closes pi's autocomplete menu.** pi refreshed an open menu after one
+  typed or deleted character, but not after `ctrl+w`, `ctrl+u`, `ctrl+k`, a yank or an undo, so the
+  `/`, `@` and extension menus stayed open over text that was gone. This also works in regular mode
+  (new patch target `Editor.handleInput`).
+
 ## 0.2.0
 
 - **A click on an inline image, or `enter` on its cell, opens an image viewer** over the whole screen: `h` `j` `k` `l` or a

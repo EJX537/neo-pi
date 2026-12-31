@@ -126,8 +126,10 @@ export interface SplitConfig {
 	/**
 	 * Columns for `left`/`right`, rows for `above`/`below`, as cells or a percentage of the
 	 * target. Half the target without one; a percentage needs a painted frame to take its share of.
+	 * `"auto"`, for `above`/`below` only, takes the rows the buffer draws, none when it draws none:
+	 * the window draws no separator, `ctrl+w =` leaves it alone, and it is no body window.
 	 */
-	size?: Size;
+	size?: Size | "auto";
 	/** Whether `ctrl+w` movement and cycling stop at the new window; `true` without one. */
 	focusable?: boolean;
 	/** `false` draws no separator beside the new window, for one a cell or so wide. The user's setting without one. */
@@ -227,6 +229,8 @@ export interface Window extends Win {
 	view?: Component;
 	/** Whether its boundaries hold no separator, whatever its split draws. */
 	bare?: boolean;
+	/** Opened with `size: "auto"`: as tall as its content in a column, and no body window. */
+	hugs?: boolean;
 	/** The pane behind `view` when the window shows a line buffer. */
 	pane?: Pane;
 }
@@ -277,8 +281,8 @@ export interface LayoutOptions {
 	separators?: boolean;
 	/**
 	 * `"screen"` measures the layout against the whole screen and hides the windows of the status,
-	 * prompt and footer buffers: the tree gets every row. They come back for the prompt or a dialog in
-	 * its slot, and the tree gives up the rows they take. Without it, they stay below the windows.
+	 * prompt and footer buffers: the tree gets every row. They come back while the user types into
+	 * the prompt, and the prompt's alone for a dialog in its slot. The tree gives up the rows they take. Without it, they stay below the windows.
 	 */
 	cover?: "screen";
 }

@@ -24,6 +24,9 @@ export interface SeparatorRect extends Rect {
 	dir: Dir;
 }
 
+/** Which dock windows draw: all three, the prompt's alone, or none. */
+export type DockShown = "all" | "prompt" | "none";
+
 /** pi's fullscreen layout, with the window tree as its root. */
 export interface Mount {
 	tui: TuiAltScreen;
@@ -37,10 +40,10 @@ export interface Mount {
 	shown?: { body: Component; below: boolean; root: Component };
 	/** Whether the root handed pi last held the prompt's view below the tree. */
 	below?: boolean;
-	/** Whether the last frame hid the dock windows, so a change asks for another frame. */
-	hiding: boolean;
-	/** Whether the dock windows are hidden now: a covering layout, and no prompt the user needs. */
-	hidden: () => boolean;
+	/** The dock windows the last frame drew, so a change asks for another frame. */
+	dockDrawn: DockShown;
+	/** The dock windows to draw now: under a covering layout, only what the user needs. */
+	dock: () => DockShown;
 	/** Whether a prompt hold hides the prompt's own rows now, while keeping a dialog in its slot. */
 	promptHidden: () => boolean;
 	/** Where each component landed on the last painted frame. */
@@ -201,12 +204,13 @@ export function isDockBuf(buf: Buf): boolean {
 	return buf === s.status || buf === s.prompt || buf === s.footer;
 }
 
-/** Whether `buf` is the extra auto-sized buffer above the dock. */
+/** Whether `buf` is sized to its content outside the dock: the extra buffer above it, or one a `size: "auto"` window shows. */
 export function isAuxBuf(buf: Buf): boolean {
-	return state().autoBuf === buf;
+	const s = state();
+	return s.autoBuf === buf || [...s.wins.values()].some((win) => win.hugs && win.buf === buf);
 }
 
-/** Whether `buf` is a body buffer: not one of the dock's and not the extra auto-sized one. */
+/** Whether `buf` is a body buffer: not one of the dock's and not a content-sized one. */
 export function isBodyBuf(buf: Buf): boolean {
 	return !isDockBuf(buf) && !isAuxBuf(buf);
 }

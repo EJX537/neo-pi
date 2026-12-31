@@ -72,7 +72,7 @@ extension on its own still has the api a real process would have.
 
 ## Unstable areas
 
-neo-pi is at 0.2.0, and any release may break the api. These areas are unstable:
+neo-pi is at 0.2.1, and any release may break the api. These areas are unstable:
 
 - **`windows`** and its types (`Buf`, `LineBuf`, `ComponentBuf`, `Win`, `OpenConfig`,
   `FloatConfig`, `Layout`): the buffer types, the float options and the built-in buffers.
@@ -164,7 +164,7 @@ One row per directory. Main files are the ones a change usually starts from.
 | `defaults/` | pi's native set, registered through the api like any extension | `index.ts` (`registerDefaults`), `cells.ts` (`SESSION`), `message.ts` (`MESSAGE`), `caret-cursor.ts`, `visual.ts`, `prompt.ts`, `prompt-visual.ts`, `viewport.ts`, `pickers.ts` (`TREE`, `RESUME`, `PICKER`), `help-menu.ts`, `ids.ts` (`NORMAL`, `INSERT`, `VISUAL`, `INPUT`), `editor.ts` (`EditorInternals`) |
 | `display/` | What neo-pi changes in pi's own drawing, and the switches | `fallback-title.ts`, `thinking-label.ts`, `image-downscale.ts`, `settings.ts` (`displaySettings`, `readDisplay`), `index.ts` (`installDisplay`) |
 | `extension/` | The factory pi loads: checks that one copy runs and that pi is in the verified range, installs everything, runs the session, and tears it down | `index.ts`, `guard.ts` (`claimInstance`, `releaseInstance`), `pi-version.ts` (`takePiVersionWarning`, `piVersionWarning`) |
-| `host/` | Runs the core against pi's input, focus and UI, and loads the config files | `host.ts` (`Host`), `surfaces.ts` (`registerSurface`, `subscribe`), `focus.ts` (`Focus`), `indicator.ts` (`showIndicator`, `claimIndicator`, `formatMode`), `hint.ts`, `keys.ts`, `jump-hint.ts`, `locate.ts`, `attach.ts` (`attachBelow`), `tint.ts`, `editor-cursor.ts`, `editor-layout.ts` (`wrapEditorLayout`), `immediate.ts` (`renderConsumedKey`), `autocomplete.ts` (`closeAutocomplete`), `renderer.ts` (`onRendererStart`), `user-config.ts` (`loadUserConfig`, `loadDisplaySettings`), `code-config.ts` (`loadCodeConfig`, `Config`) |
+| `host/` | Runs the core against pi's input, focus and UI, and loads the config files | `host.ts` (`Host`), `surfaces.ts` (`registerSurface`, `subscribe`), `focus.ts` (`Focus`), `indicator.ts` (`showIndicator`, `claimIndicator`, `formatMode`), `hint.ts`, `keys.ts`, `jump-hint.ts`, `locate.ts`, `attach.ts` (`attachBelow`), `tint.ts`, `editor-cursor.ts`, `editor-layout.ts` (`wrapEditorLayout`), `immediate.ts` (`renderConsumedKey`), `autocomplete.ts` (`closeAutocomplete`, `installAutocompleteRefresh`), `renderer.ts` (`onRendererStart`), `user-config.ts` (`loadUserConfig`, `loadDisplaySettings`), `code-config.ts` (`loadCodeConfig`, `Config`) |
 | `live/` | Animated glyphs, written between frames without a re-render | `index.ts` (`live`, `spinner`, `elapsed`, `dropLive`, `installLive`), `layer.ts`, `state.ts` |
 | `log/` | The one place every failure goes: a ring of entries on `globalThis`, `neo-pi.log` in pi's agent directory, and a notice for the user | `index.ts` (`record`, `capture`, `installLog`, `forgetNotices`, `logEntries`, `describeLog`) |
 | `notices/` | Ephemeral messages over a covering layout: pi transcript layers, `neo.notify`, the float and `msg` window views, the history ring and its pager | `install.ts` (`installNotices`), `source.ts`, `state.ts`, `config.ts` (`readMessages`), `notify.ts` (`notify`), `render.ts`, `float.ts`, `window.ts`, `pager.ts` (`openPager`, `closePager`), `view.ts` |
@@ -196,6 +196,7 @@ Outside `src/`: `package.json` (exports and the `pi.extensions` entry), `neo-pi.
 | Load | `installActions(pi)`, `installUserCell(pi)` | each registers the `session_start` listener it needs, and one added later misses this session's start |
 | Load | `loadDisplaySettings()`, then `installDisplay(pi)` | this drawing runs in regular mode too, where no session loads `neo-pi.json` |
 | Load | `installWheel(pi)` | it listens for `session_start` itself, and patches the fullscreen renderer |
+| Load | `installAutocompleteRefresh()` | it patches the editor's prototype, and pi's menu is the same in regular mode |
 | Load | the `/neo-pi` command, and the `session_start` and `session_shutdown` handlers | pi takes the listeners when it emits, so all of them exist before the first event |
 
 At `session_start`, in this order:
@@ -235,8 +236,8 @@ At `session_shutdown`:
 | `stopActions()` | the cell commands and the session watching | the menu and mouse press patches |
 | `queueUntilInstall()`, only when `reason` is `"reload"` | direct registrations: they wait for the copy the reload loads | the old api, which serves draws until then |
 | `closePager()` | the message history pager layout and its cover token | visible notices and the history ring |
-| `releaseInstance()`, only when `reason` is `"reload"` | this copy's claim on the process | the import check that still refuses a second copy beside a live one |
 | `stopViewer()` | the image viewer's layout, its uploads and this session's context | the click layer |
+| `releaseInstance()`, only when `reason` is `"reload"` | this copy's claim on the process | the import check that still refuses a second copy beside a live one |
 
 pi fires `session_shutdown` with `reason: "reload"` before it re-evaluates the modules, then
 `session_start` with `reason: "reload"`. So `/reload` runs the factory again, and the
@@ -281,8 +282,8 @@ that loads before or after neo-pi shares the same maps.
 | live glyph slots | `pi.live-glyphs.v3` | `live/state.ts` |
 | logged failures, the messages shown to the user, and the file sink | `neo-pi.log.v1` | `log/index.ts` |
 | the user-cell renderer | `neo-pi.user-cell.renderer` | `user/cell.ts` |
-| the display switches | `neo-pi.display.settings` | `display/settings.ts` |
 | the image viewer and this session's context | `neo-pi.viewer.v1` | `viewer/viewer.ts` |
+| the display switches | `neo-pi.display.settings` | `display/settings.ts` |
 | the thinking label hook | `neo-pi.display.thinking-label` | `display/thinking-label.ts` |
 | the resized images, their queue and the TUI | `neo-pi.display.image-downscale` | `display/image-downscale.ts` |
 | the mode indicator and its claim | `pi.neo-pi.indicator.v1` | `host/indicator.ts` |
@@ -342,6 +343,7 @@ event. Everything modal lives behind that check.
 | live glyphs | in-place writes | no; `live()` returns plain text, since pi-tui ≥ 1.10 draws regular mode without `applyLineResets` |
 | a resize that draws the cells on screen first | yes, on pi-tui ≥ 1.11, while the transcript follows its end | no |
 | wheel acceleration | yes | no; a `TuiMainScreen` has no accelerator to patch |
+| an autocomplete menu that follows deleted text | yes | yes; the layer sits on the editor's prototype |
 | reload holds | yes | yes; the layers sit on both reload paths |
 
 ## Dependency rules
@@ -430,6 +432,7 @@ install under `~/.pi/agent/install/releases/<version>/node_modules`.
 | `config` | `neo-pi.json` and `neo-pi.ts`: layers, reserved names, a byte-order mark |
 | `client` | the client: constants, the queue, forwarding |
 | `keys` | host and defaults: contexts at pi's editor, leader, escape, swallowing, overlays |
+| `autocomplete` | pi's menu after a key that deletes text |
 | `caret` | the caret inside a message: wide characters, a message that changes or goes, leaving |
 | `counts` | digits before a key |
 | `pointer` | a move over a cell, and the right-click menu, through pi's renderer |
@@ -438,10 +441,10 @@ install under `~/.pi/agent/install/releases/<version>/node_modules`.
 | `user-cell` | the user-cell renderer, and pi's own drawing with none |
 | `display` | the readable tool title and the `Thinking:` label |
 | `image-downscale` | inline images sent at the size of their cells |
+| `image-viewer` | a click on an inline image, and the viewer's zoom, pan, navigation, uploads and close |
 | `focus` | focus: cell navigation, scrolling to focus, the tint, focus providers |
 | `copy`, `copy-selection` | the copy pipeline under pi's fullscreen selection; which selections a table answers |
 | `select-keep` | a selection survives a resize and streamed output; a table's cells select as a block |
-| `image-viewer` | a click on an inline image, and the viewer's zoom, pan, navigation, uploads and close |
 | `resize` | the first frame at a new width, a drag, and what settles the cells off screen |
 | `yank` | `y` in each context, and the flash that names what it took |
 | `render` | the host against a renderer pi builds later, and a session that starts in regular mode |

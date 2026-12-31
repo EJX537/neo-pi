@@ -20,6 +20,7 @@ import { captureTui } from "../patch/index.ts";
 import { dropHolds } from "../api/reload.ts";
 import { describe, registerCommand, registry } from "../core/index.ts";
 import { registerDefaults, SESSION } from "../defaults/index.ts";
+import { installAutocompleteRefresh } from "../host/autocomplete.ts";
 import { Host } from "../host/host.ts";
 import { showIndicator } from "../host/indicator.ts";
 import { onRendererStart } from "../host/renderer.ts";
@@ -82,6 +83,8 @@ export default function neoPi(pi: ExtensionAPI) {
 	installImageViewerClick();
 	// macOS wheel acceleration in fullscreen. At load, as it listens for session_start itself.
 	installWheel(pi);
+	// At load, on the editor's prototype: a deleted word or line closes pi's autocomplete menu, in both TUI modes.
+	installAutocompleteRefresh();
 	let stop: (() => void) | undefined;
 	// The images this instance's UI session resized; a child session without a UI has none to drop.
 	let stopImages = () => {};

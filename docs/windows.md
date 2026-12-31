@@ -82,6 +82,10 @@ current window, else the session window. `OpenConfig` also takes `focusable`, an
 `{ float: FloatConfig }` in place of `split`, the new window is a float instead; see
 [Float windows](#float-windows).
 
+`size: "auto"`, for `above` and `below`, opens a window as tall as what its buffer draws, and no rows
+when it draws none. Like the dock's windows it draws no separator and keeps its rows under
+`ctrl+w =`. It does not count as a body window, so it never keeps the log's last window closable.
+
 ### Line buffers and component buffers
 
 A buffer's `kind` says what its content is.
@@ -396,34 +400,35 @@ The dock is in the tree, as the `status`, `prompt` and `footer` windows, so a co
 those windows rather than a separate dock. `syncStack` sets the `visible` predicate
 of their pi-tui stack entries (`visibleStackEntries` in pi-tui's `components/stack.js`).
 While a layout covers the screen and the prompt is not needed, the three windows are hidden.
-When the prompt is needed, all three show.
+While the user types into the prompt, all three show. While a dialog has
+the prompt's slot, the `prompt` window shows alone.
 
-Each painted frame re-decides. When the hidden state flipped since the last frame, `record` in
-`mount.ts` compares it with `mount.hiding` and asks for another frame.
+Each painted frame re-decides. When the hidden state changed since the last frame, `record` in
+`mount.ts` compares it with `mount.dockDrawn` and asks for another frame.
 
 ```mermaid
 flowchart TD
   A["a layout took the screen"] --> B{"pi's dock still holds the prompt?"}
-  B -- "no: a dialog, an input or a picker took its slot" --> D["draw the dock"]
+  B -- "no: a dialog, an input or a picker took its slot" --> P["draw the prompt window alone"]
   B -- yes --> C{"the current context is input?"}
-  C -- yes --> D
+  C -- yes --> D["draw the three dock windows"]
   C -- no --> F["hide the dock windows: the cover gets every row"]
 ```
 
-`dockHidden` (`src/windows/mount.ts`) is the function behind that diagram. "The prompt is
-needed" means one of the last two rows below. The dock windows are drawn when any row holds,
-and hidden otherwise:
+`dockShown` (`src/windows/mount.ts`) is the function behind that diagram. "The prompt is
+needed" means one of the last two rows below. The first row that holds decides, and all three
+windows are hidden when none does:
 
-| Condition | Why |
-| --- | --- |
-| no covering layout | an ordinary layout leaves the dock below the windows |
-| the prompt view no longer holds pi's main editor | a dialog such as `ctx.ui.select`, `ctx.ui.confirm` or `ctx.ui.input`, an `ctx.ui.editor` call, or pi's own picker took the prompt's slot |
-| the current neo-pi context is `input` | the user is typing into the prompt (`PROMPT_CONTEXT`) |
+| Condition | Drawn | Why |
+| --- | --- | --- |
+| no covering layout | all three | an ordinary layout leaves the dock below the windows |
+| the prompt view no longer holds pi's main editor | `prompt` | a dialog such as `ctx.ui.select`, `ctx.ui.confirm` or `ctx.ui.input`, an `ctx.ui.editor` call, or pi's own picker took the prompt's slot |
+| the current neo-pi context is `input` | all three | the user is typing into the prompt (`PROMPT_CONTEXT`) |
 
-The three dock windows hide and show together, so a status line, a queued message or a widget
-above the prompt does not bring the prompt over the layout. pi's working, retry, compaction
+A status line, a queued message or a widget above the prompt does not bring the prompt over the
+layout, and a dialog does not bring them. pi's working, retry, compaction
 and branch-summary indicators and every extension widget therefore stay hidden, and show when
-the layout closes. The windows are separate, and all three follow the rule.
+the layout closes or the user types into the prompt.
 
 While the dock windows show over a covering layout, the cover gives up exactly their rows, and
 takes them back when they hide again.
@@ -743,11 +748,6 @@ session, or when pi no longer has the method.
   layout's screen token goes with the layout it came from.
 - For a compact preview, pass `drawPreview` a `toolCall` hook that returns `toolRow`.
 
-## Pitfalls
-
-- **One window per component buffer.** A component has one parent, so a second window on a
-  component buffer throws ("already shown in window N"), and a layout refuses one in two panes.
-  The four built-in buffers are component buffers.
 ## The image viewer
 
 `src/viewer/` is a view of this kind on one line buffer. A layer on
@@ -772,6 +772,11 @@ image line by its registered rows and would overwrite the source rectangle. Clos
 uploads. `geometry.ts` holds the arithmetic: a zoom of 1 fits the image, and an axis that fits its
 cells shows whole.
 
+## Pitfalls
+
+- **One window per component buffer.** A component has one parent, so a second window on a
+  component buffer throws ("already shown in window N"), and a layout refuses one in two panes.
+  The four built-in buffers are component buffers.
 - **Closing the prompt window does not strand a dialog.** While no window shows the `prompt`
   buffer and the prompt is needed, the prompt view mounts below the tree.
 - **Register the context first.** `createBuf` checks the types of `context`, `render` and `mouse`, not that the context exists.

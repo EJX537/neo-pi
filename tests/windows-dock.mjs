@@ -5,7 +5,7 @@
 
 import assert from "node:assert/strict";
 import { createReporter, jiti, src } from "./harness.mjs";
-import { api, COLUMNS, ctrlW, dockBufs, editor, editorSlot, footerSlot, frame, heightOf, layoutApi, modes, open, piTui, plain, press, rectOf, reset, root, ROWS, screen, send, solid, STATE_KEY, statusSlot, tui, typed, widgetsAboveSlot, windowApi, winOn, winState } from "./support/windows.mjs";
+import { api, bufferApi, COLUMNS, ctrlW, dockBufs, editor, editorSlot, footerSlot, frame, heightOf, layoutApi, modes, open, piTui, plain, press, rectOf, reset, root, ROWS, screen, send, solid, STATE_KEY, statusSlot, tui, typed, widgetsAboveSlot, windowApi, winOn, winState } from "./support/windows.mjs";
 
 const { check, finish } = createReporter();
 
@@ -26,15 +26,19 @@ check("a dialog in the dock is drawn while a layout covers the screen, and a sta
 	assert.ok(!screen().includes("prompt"), "a status line or a widget brought the prompt over the covered screen");
 	assert.ok(!screen().includes("tasks widget"), "a widget is drawn over the covered screen");
 	assert.equal(rectOf(cover.wins()[0]).height, ROWS, "the tree gave rows to a status line or a widget");
-	statusSlot.clear();
-	widgetsAboveSlot.clear();
-	frame();
 
-	// A dialog: pi takes the prompt out of its slot and puts the dialog there.
+	// A dialog: pi takes the prompt out of its slot and puts the dialog there. It draws alone: the
+	// footer, the status line and the widget stay under the layout.
+	footerSlot.addChild(new piTui.Text("footer line", 1, 0));
 	editorSlot.clear();
 	editorSlot.addChild(new piTui.Text("Summarize the branch? Yes / No", 1, 0));
 	frame();
 	assert.match(screen(), /Summarize the branch\?/, "a dialog pi shows is not drawn over the covered screen");
+	assert.doesNotMatch(screen(), /summarizing branch|tasks widget|footer line/, "a dialog brought the rest of the dock over the covered screen");
+	assert.equal(rectOf(cover.wins()[0]).height, ROWS - 1, "the tree gave rows to more than the dialog");
+	statusSlot.clear();
+	widgetsAboveSlot.clear();
+	footerSlot.clear();
 	editorSlot.clear();
 	editorSlot.addChild(editor);
 	frame();
@@ -394,6 +398,28 @@ check("no separator stands next to a dock window, and two other windows in the c
 	// The status window follows the new window with no separator between them.
 	assert.equal(rectOf(winOn(api.statusBuf())).y, rect.y + rect.height, "a separator stands between the new window and the status window");
 	assert.equal(rectOf(winOn(api.footerBuf())).y, ROWS - 1, "the footer is not the last row");
+});
+
+check('a `size: "auto"` window takes its content\'s rows, keeps them under ctrl+w =, and is no body window', () => {
+	reset();
+	frame();
+	const session = api.listWins()[0];
+	const line = open(solid("tree", "L"), false, { split: "below", win: session, size: 1 });
+	frame();
+	windowApi.winClose(line);
+	let rows = ["one line"];
+	const buf = bufferApi.createBuf({ context: "tree", render: () => rows });
+	const auto = open(buf, false, { split: "below", win: session, size: "auto", separator: false });
+	frame();
+	assert.equal(heightOf(auto), 1);
+	windowApi.equalize();
+	frame();
+	assert.equal(heightOf(auto), 1, "ctrl+w = stretched the content-sized window");
+	assert.equal(windowApi.winClose(session), false, "the content-sized window stood in for the log");
+	rows = [];
+	bufferApi.bufRedraw(buf);
+	frame();
+	assert.equal(heightOf(auto), 0, "a window that draws nothing kept a row");
 });
 
 finish("neo-pi windows dock");

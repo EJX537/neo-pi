@@ -18,7 +18,7 @@ import {
 	UserMessageComponent,
 } from "@earendil-works/pi-coding-agent";
 import type { Component, Container, MarkdownTheme, StackEntry, TUI, TuiMouseEvent, TuiMouseEventResult } from "@earendil-works/pi-tui";
-import { Container as PiContainer, Image, ScrollView, TuiAltScreen } from "@earendil-works/pi-tui";
+import { Container as PiContainer, Editor, Image, ScrollView, TuiAltScreen } from "@earendil-works/pi-tui";
 import type { ChildLinesRecord } from "./children.ts";
 import { type Target, target } from "./patch.ts";
 
@@ -342,6 +342,25 @@ export const interactiveSwitchTuiMode = target<unknown, [mode: string, restorePr
 // pi hands extensions a proxy over the renderer that is live, and builds a new one when
 // `/settings` changes the TUI mode. A wrapper on that instance stops at the switch; one on the
 // prototype reaches every renderer pi builds, and its layers see the real one as `this`.
+
+/** The private `Editor` state that `neo-pi.autocomplete` reads. */
+interface EditorMenuInternals {
+	/** Null while no menu is open. */
+	autocompleteState: "regular" | "force" | null;
+	getText(): string;
+	/** Asks the provider again for the open menu, and closes it when there is nothing to list. */
+	updateAutocomplete(): void;
+}
+
+/**
+ * One key in a prompt or a dialog's text field, after `CustomEditor` took pi's app keys.
+ * `neo-pi.autocomplete` refreshes an open menu after a key that changed the text.
+ */
+export const editorHandleInput = target<EditorMenuInternals, [data: string], void>({
+	id: "Editor.handleInput",
+	host: () => Editor.prototype,
+	key: "handleInput",
+});
 
 /** pi-tui's unexported `TuiBase`, the parent of `TuiAltScreen`. */
 const tuiBase = () => Object.getPrototypeOf(TuiAltScreen.prototype) as object;
@@ -764,6 +783,7 @@ export const staticTargets: Target<any, any, any>[] = [
 	interactiveSwitchTuiMode,
 	sessionBuildIndex,
 	sessionRewriteFile,
+	editorHandleInput,
 	overlayMouseDispatch,
 	overlayComposite,
 	layoutMouseDispatch,

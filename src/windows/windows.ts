@@ -58,7 +58,9 @@ export function openWin(buf: Buf, enter = true, config: OpenConfig): Win {
 	}
 	const mount = requireMount();
 	if (!config?.split) throw new Error("neo-pi windows: openWin needs a split: left, right, above or below, or a float");
-	if (config.size !== undefined) requireSize(config.size, "openWin's size");
+	if (config.size === "auto") {
+		if (config.split === "left" || config.split === "right") throw new Error('neo-pi windows: openWin\'s size is "auto" for above and below only');
+	} else if (config.size !== undefined) requireSize(config.size, "openWin's size");
 	if (config.focusable !== undefined && typeof config.focusable !== "boolean") {
 		throw new Error("neo-pi windows: openWin's focusable is true or false");
 	}
@@ -73,6 +75,7 @@ export function openWin(buf: Buf, enter = true, config: OpenConfig): Win {
 	const win = createWindow(buf, heightHint(target, config));
 	win.focusable = config.focusable ?? true;
 	win.bare = config.separator === false;
+	win.hugs = config.size === "auto";
 	seat(winNode(win), targetNode, config);
 	refresh();
 	if (enter) setCurrentWin(win);
@@ -96,7 +99,7 @@ function seat(node: WinNode, targetNode: WinNode, config: SplitConfig): void {
 	const before = config.split === "left" || config.split === "above";
 	const area = extent(targetNode, dir);
 	// A percentage takes its share of the target, which only a painted frame measures.
-	const size = config.size === undefined ? undefined : sizeIn(config.size, area);
+	const size = config.size === undefined || config.size === "auto" ? undefined : sizeIn(config.size, area);
 	const parent = targetNode.parent;
 
 	if (parent && parent.dir === dir) {
@@ -156,7 +159,8 @@ function seat(node: WinNode, targetNode: WinNode, config: SplitConfig): void {
 			// A named size is the new window's and the target takes the rest; without one each keeps
 			// half. Whichever takes the rest absorbs a rounding, a dock and a resize.
 			const { fresh, rest } = pairCells(area, size, separatorCells(split));
-			const sized = size !== undefined || before;
+			// A content-sized window holds no cells, so the target is the one that grows.
+			const sized = size !== undefined || before || node.win.hugs === true;
 			node.sizing = sized ? fixed(fresh) : shared();
 			targetNode.sizing = sized ? shared() : fixed(fresh);
 		}
@@ -216,9 +220,9 @@ function isDockNode(node: Node): boolean {
 	return node.kind === "win" && isDockBuf(node.win.buf);
 }
 
-/** Whether `node` is a dock window that a split along `dir` sizes to its content: a column. */
+/** Whether a split along `dir` sizes `node` to its content: a dock window or a `size: "auto"` one in a column. */
 function docked(node: Node, dir: Dir): boolean {
-	return dir === "col" && isDockNode(node);
+	return dir === "col" && (isDockNode(node) || (node.kind === "win" && node.win.hugs === true));
 }
 
 /** The rows a dock buffer's window keeps at least: pi's own minimum for the prompt, none for the others. */
@@ -577,7 +581,7 @@ export function openAtBodyTop(buf: Buf): Win | undefined {
 /** How many dock windows sit at the head of `column`: the prompt above the log counts, the status line does not. */
 function leadingEdges(column: SplitNode): number {
 	const trailing = (child: WinNode | SplitNode) =>
-		child.kind === "win" && (child.win.buf === state().status || child.win.buf === state().footer || isAuxBuf(child.win.buf));
+		child.kind === "win" && (child.win.buf === state().status || child.win.buf === state().footer || child.win.buf === state().autoBuf);
 	const first = column.children.findIndex(trailing);
 	return first < 0 ? column.children.length : first;
 }
@@ -1057,6 +1061,7 @@ function heightHint(target: Win, config: SplitConfig): number {
 	const rect = rectOf(target);
 	if (!rect) return 1;
 	if (config.split === "left" || config.split === "right") return rect.height;
+	if (config.size === "auto") return 1;
 	const size = config.size === undefined ? undefined : sizeIn(config.size, rect.height);
 	return size ?? perChild(rect.height, 2);
 }

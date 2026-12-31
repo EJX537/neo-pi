@@ -8,7 +8,7 @@
  * showed the log shows the first leaf meanwhile, and the log comes back when the layout closes.
  *
  * `cover: "screen"` takes pi's dock as well: the tree gets every row, and the dock comes back only
- * for the prompt or a dialog in its slot. A covering layout measures the screen rather than the place it
+ * while the user types into the prompt, or its prompt window alone for a dialog in its slot. A covering layout measures the screen rather than the place it
  * takes, so the dock's rows never reach the tree as surplus. Closing gives the screen back with the
  * log, and so does any other path that takes the layout's panes away, such as `bufDelete`.
  */

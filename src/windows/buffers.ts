@@ -119,6 +119,6 @@ export function bufDelete(buf: Buf): void {
 		else winSetBuf(win, s.session);
 	}
 	s.bufs.delete(buf.id);
-	if (isAuxBuf(buf)) state().autoBuf = undefined;
+	if (s.autoBuf === buf) s.autoBuf = undefined;
 	emit("BufDelete", buf);
 }
