@@ -27,7 +27,7 @@ import { setCopyCwd } from "../copy/settings.ts";
 import { installBlockCells, installBlocks } from "../blocks/index.ts";
 import { installLive } from "../live/index.ts";
 import { installActions } from "../actions/index.ts";
-import { installDisplay } from "../display/index.ts";
+import { installDisplay, startImageDownscale } from "../display/index.ts";
 import { installUserCell } from "../user/index.ts";
 import { installWheel } from "../wheel/index.ts";
 import { adoptMounted, installWindows } from "../windows/index.ts";
@@ -72,13 +72,15 @@ export default function neoPi(pi: ExtensionAPI) {
 	// At load: the one patch on a user message's render, which calls the renderer extensions
 	// register. neo-pi's own layers stay above it.
 	installUserCell(pi);
-	// At load: the readable tool title and the `Thinking:` label. Their switches are read here,
+	// At load: the readable tool title, the `Thinking:` label and the image size. Their switches are read here,
 	// since this drawing runs in regular mode too, where no session loads `neo-pi.json`.
 	loadDisplaySettings();
 	installDisplay(pi);
 	// macOS wheel acceleration in fullscreen. At load, as it listens for session_start itself.
 	installWheel(pi);
 	let stop: (() => void) | undefined;
+	// The images this instance's UI session resized; a child session without a UI has none to drop.
+	let stopImages = () => {};
 	let reloadUser: (() => Promise<void>) | undefined;
 
 	pi.registerCommand("neo-pi", {
@@ -134,6 +136,7 @@ export default function neoPi(pi: ExtensionAPI) {
 		setNoticeTheme(ctx.ui.theme);
 		// The proxy, so `live()` reads the mode of whichever renderer /settings switched to.
 		stopLive = installLive(tui);
+		stopImages = startImageDownscale(tui);
 		// pi mounted its layout before this copy of neo-pi loaded: windows need it handed over.
 		adoptMounted(tui);
 
@@ -232,7 +235,10 @@ export default function neoPi(pi: ExtensionAPI) {
 		if (event?.reason === "reload") {
 			queueUntilInstall();
 			releaseInstance();
+		} else {
+			stopImages();
 		}
+		stopImages = () => {};
 		// The pager covers the whole screen: close it so its layout and cover token go with the session.
 		closePager();
 		stop?.();

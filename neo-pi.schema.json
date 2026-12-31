@@ -21,7 +21,7 @@
 			}
 		},
 		"display": {
-			"description": "What neo-pi adds to pi's own drawing, on by default. Display only: with either off, the agent sees and does exactly what it does with it on.",
+			"description": "What neo-pi changes in pi's own drawing, on by default. Display only: with any off, the agent sees and does exactly what it does with it on.",
 			"type": "object",
 			"additionalProperties": false,
 			"properties": {
@@ -33,6 +33,12 @@
 				},
 				"thinkingLabel": {
 					"description": "The `Thinking:` label in front of reasoning blocks. Display only; the label never reaches the model.",
+					"type": "boolean",
+					"default": true,
+					"examples": [true, false]
+				},
+				"imageDownscale": {
+					"description": "Send a kitty terminal each inline image at the size of the cells it covers, not at its source size, so large screenshots do not stall scrolling. Fullscreen only. The session and the model keep the source.",
 					"type": "boolean",
 					"default": true,
 					"examples": [true, false]

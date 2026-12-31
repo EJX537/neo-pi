@@ -358,7 +358,7 @@ modes. `neo-pi.schema.json` describes and validates it.
 | `aliases` | Key aliases, e.g. `{ "leader": "space" }` |
 | `modes` | Per context, switch supported modes on or off |
 | `bindings` | Scope to keys to a command id, or `null` to mask |
-| `windows`, `display`, `messages` | `separators` for the window tree; `fallbackTitle` and `thinkingLabel`, display only; `messages` sets the notice view, show rule, timeouts and history size |
+| `windows`, `display`, `messages` | `separators` for the window tree; `fallbackTitle`, `thinkingLabel` and `imageDownscale`, display only; `messages` sets the notice view, show rule, timeouts and history size |
 
 `loadUserConfig()` in `src/host/user-config.ts` reads the file, strips a byte-order
 mark, and installs the layer at priority 100. It takes `windows`, `display` and

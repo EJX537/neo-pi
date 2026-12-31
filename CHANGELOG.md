@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- **Inline images go to the terminal at the size of their cells** (`display.imageDownscale`, on by
+  default). pi sent each image at its source size, so scrolling past large screenshots stalled
+  while the terminal decoded them again. pi's own image draws first, and the small one replaces it
+  when the resize ends. Fullscreen and the kitty protocol only; the session and the model keep the
+  source (new patch target `Image.render`).
+- **A wheel scroll over an image no longer uploads it again at each step.** pi draws the cell under
+  the pointer at a second width on every mouse event, and each drawing was a new upload. The image
+  now keeps its drawing while its columns stay the same (same switch).
 - **`ui.attachments()`** lists the rows attached below cells now, so an extension that takes cells out
   of the transcript can leave the ones another extension is using.
 - **`patch.showModelSelector`** is a patch target: an extension can open its own view in place of pi's

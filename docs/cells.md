@@ -495,15 +495,21 @@ registry and no built-in table draws the wrench and its name split on `_` and `-
 
 ## Display features
 
-`src/display/` adds two things to pi's own drawing, both on by default and both in the
+`src/display/` changes three things in pi's own drawing, all on by default and all in the
 `display` section of `neo-pi.json`: `fallbackTitle` draws a tool's name and glyph as
 `toolLabel` formats it, for tools pi has no `renderCall` for, and `thinkingLabel` puts
 `Thinking:` in front of rendered reasoning blocks. A tool with no `renderCall` draws as its raw
-name (`my_tool`); with `fallbackTitle` it draws `My Tool`. Both change the display only,
-not the tool's name, the session entries or the model's context,
-(`src/display/settings.ts` reads the switches, `src/display/index.ts` installs the pair),
-and each switch is read as the text is drawn, so `/neo-pi reload` flips one without a reload
-of pi.
+name (`my_tool`); with `fallbackTitle` it draws `My Tool`. All three change the display only,
+not the tool's name, the session entries or the model's context
+(`src/display/settings.ts` reads the switches, `src/display/index.ts` installs them), and each
+switch is read as its feature draws, so `/neo-pi reload` flips one without a reload of pi.
+
+`imageDownscale` (`src/display/image-downscale.ts`) sends a kitty terminal each inline image at
+the size of the cells it covers. pi's own image draws first; a queue resizes one image at a time
+and the small one replaces it. The component keeps its source, and lends the small PNG only for
+the length of pi's `render`. It does nothing in regular mode, on a terminal that reports no cell
+size, or when the small image would take other cells than the source. pi asks for the cell size
+once, so after a font zoom images stay at the old size until pi restarts.
 
 ## Pitfalls
 

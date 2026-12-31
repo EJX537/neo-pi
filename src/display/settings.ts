@@ -1,10 +1,10 @@
 /**
- * The `display` section of `neo-pi.json`: the two places neo-pi adds to pi's own drawing, and
- * nothing about the agent. Both are on unless the file turns one off.
+ * The `display` section of `neo-pi.json`: the places neo-pi changes pi's own drawing, and
+ * nothing about the agent. All are on unless the file turns one off.
  *
  * The switches are read when the extension loads, because the drawing runs in regular mode too,
  * and again when `neo-pi.json` loads for a fullscreen session, so `/neo-pi reload` flips one
- * without a reload of pi. Both features read the switch as they draw, so nothing is patched twice.
+ * without a reload of pi. Every feature reads its switch as it draws, so nothing is patched twice.
  *
  * The file is the user's, so it is validated here rather than trusted: a value that is not a
  * boolean leaves its feature on and is reported, and an unknown key is reported and left out.
@@ -22,12 +22,14 @@ export interface DisplaySettings {
 	fallbackTitle: boolean;
 	/** The `Thinking:` label in front of reasoning blocks. */
 	thinkingLabel: boolean;
+	/** Inline images sent at the size of their cells, in fullscreen. */
+	imageDownscale: boolean;
 }
 
-export const DISPLAY_KEYS = ["fallbackTitle", "thinkingLabel"] as const;
+export const DISPLAY_KEYS = ["fallbackTitle", "thinkingLabel", "imageDownscale"] as const;
 
-/** Both on: what neo-pi draws when `neo-pi.json` has no `display` section. */
-const allOn = (): DisplaySettings => ({ fallbackTitle: true, thinkingLabel: true });
+/** All on: what neo-pi draws when `neo-pi.json` has no `display` section. */
+const allOn = (): DisplaySettings => ({ fallbackTitle: true, thinkingLabel: true, imageDownscale: true });
 
 interface State {
 	settings: DisplaySettings;
@@ -39,7 +41,7 @@ function state(): State {
 	return sharedState<State>(STATE, () => ({ settings: allOn() }));
 }
 
-/** The switches in force; both on until a config says otherwise. */
+/** The switches in force; all on until a config says otherwise. */
 export function displaySettings(): DisplaySettings {
 	return state().settings;
 }

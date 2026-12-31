@@ -29,32 +29,32 @@ const userConfig = await load("../src/host/user-config.ts");
 const strip = (text) => text.replace(/\x1b\[[0-9;]*m/g, "");
 /** Write the `display` section into this run's `neo-pi.json`. */
 const writeConfig = (section) => writeFileSync(join(process.env.PI_CODING_AGENT_DIR, "neo-pi.json"), JSON.stringify({ display: section }));
-const both = (fallbackTitle, thinkingLabel) => settings.setDisplaySettings({ fallbackTitle, thinkingLabel });
+const both = (fallbackTitle, thinkingLabel) => settings.setDisplaySettings({ fallbackTitle, thinkingLabel, imageDownscale: true });
 
 console.log("\nthe config file");
 
-check("the shipped schema documents both switches, on by default", () => {
+check("the shipped schema documents every switch, on by default", () => {
 	const schema = JSON.parse(readFileSync(new URL("../neo-pi.schema.json", import.meta.url), "utf8"));
 	const section = schema.properties.display;
 	assert.deepEqual(Object.keys(section.properties).sort(), [...settings.DISPLAY_KEYS].sort(), "one switch per feature, and nothing else");
 	for (const key of settings.DISPLAY_KEYS) assert.equal(section.properties[key].default, true, `${key} ships on`);
 });
 
-check("with no neo-pi.json both switches are on", () => {
+check("with no neo-pi.json every switch is on", () => {
 	userConfig.loadDisplaySettings();
-	assert.deepEqual(settings.displaySettings(), { fallbackTitle: true, thinkingLabel: true });
+	assert.deepEqual(settings.displaySettings(), { fallbackTitle: true, thinkingLabel: true, imageDownscale: true });
 });
 
-check("the file turns one switch off and leaves the other on", () => {
+check("the file turns one switch off and leaves the others on", () => {
 	writeConfig({ fallbackTitle: false });
 	userConfig.loadDisplaySettings();
-	assert.deepEqual(settings.displaySettings(), { fallbackTitle: false, thinkingLabel: true });
+	assert.deepEqual(settings.displaySettings(), { fallbackTitle: false, thinkingLabel: true, imageDownscale: true });
 	writeConfig({ thinkingLabel: false });
 	userConfig.loadDisplaySettings();
-	assert.deepEqual(settings.displaySettings(), { fallbackTitle: true, thinkingLabel: false });
+	assert.deepEqual(settings.displaySettings(), { fallbackTitle: true, thinkingLabel: false, imageDownscale: true });
 	writeConfig({});
 	userConfig.loadDisplaySettings();
-	assert.deepEqual(settings.displaySettings(), { fallbackTitle: true, thinkingLabel: true }, "an empty section is both on");
+	assert.deepEqual(settings.displaySettings(), { fallbackTitle: true, thinkingLabel: true, imageDownscale: true }, "an empty section is all on");
 });
 
 check("a broken display section is reported, and its feature stays on", () => {

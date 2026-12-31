@@ -18,7 +18,7 @@ import {
 	UserMessageComponent,
 } from "@earendil-works/pi-coding-agent";
 import type { Component, Container, MarkdownTheme, StackEntry, TUI, TuiMouseEvent, TuiMouseEventResult } from "@earendil-works/pi-tui";
-import { Container as PiContainer, ScrollView, TuiAltScreen } from "@earendil-works/pi-tui";
+import { Container as PiContainer, Image, ScrollView, TuiAltScreen } from "@earendil-works/pi-tui";
 import type { ChildLinesRecord } from "./children.ts";
 import { type Target, target } from "./patch.ts";
 
@@ -703,6 +703,25 @@ export const wheelScrollNext = (tui: TUI) =>
 		key: "next",
 	});
 
+/** The private state of pi-tui's `Image` that `neo-pi.display.image-downscale` reads and lends. */
+export interface ImageInternals {
+	base64Data: string;
+	mimeType: string;
+	dimensions: { widthPx: number; heightPx: number };
+	options: { maxWidthCells?: number; maxHeightCells?: number };
+	pngData?: string;
+	cachedLines?: string[];
+	cachedWidth?: number;
+	invalidate(): void;
+}
+
+/** `neo-pi.display.image-downscale` (0) draws an image at the size of its cells. */
+export const imageRender = target<ImageInternals, [width: number], string[]>({
+	id: "Image.render",
+	host: () => Image.prototype,
+	key: "render",
+});
+
 // ── components registered at runtime ─────────────────────────────────────────
 
 const name = (proto: object) => (proto as { constructor?: { name?: string } }).constructor?.name || "Component";
@@ -727,6 +746,7 @@ export const staticTargets: Target<any, any, any>[] = [
 	assistantUpdateContent,
 	userMessageRender,
 	toolCallFallback,
+	imageRender,
 	sessionPreparePrompt,
 	sessionSystemPrompt,
 	sessionReload,

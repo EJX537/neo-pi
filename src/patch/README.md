@@ -92,6 +92,7 @@ Equal orders run the later registration outside. `=` joins owners of the same or
 | `InteractiveMode.addMessageToChat` | `neo-pi.messages` (0) |
 | `InteractiveMode.switchTuiMode` | `neo-pi.windows` (0) |
 | `InteractiveMode.init` | `neo-pi.interactive` (0) |
+| `Image.render` | `neo-pi.display.image-downscale` (0) |
 
 Splitters run highest `priority` first: neo-pi's code fences and tables (10), then an
 extension's at the default (0).
@@ -121,6 +122,7 @@ neo-pi's own layers, by owner. The files are under `src/`.
 | `neo-pi.live` | `live/layer.ts` | `applyLineResets` and `prepareTextLine` |
 | `neo-pi.notices` | `notices/source.ts` | `showError`, `showWarning` and `showStatus` |
 | `neo-pi.wheel` | `wheel/index.ts` | `parseSgrMouseEvent` and `WheelScrollAccelerator.next` |
+| `neo-pi.display.image-downscale` | `display/image-downscale.ts` | `Image.render`: lends a resized PNG for the length of pi's render |
 | `neo-pi.display.fallback-title` | `display/fallback-title.ts` | `ToolExecutionComponent.createCallFallback`; the thinking label is pi's own Markdown transformer, not a patch |
 | `neo-pi.interactive` | `patch/interactive.ts` | `InteractiveMode.init`, which keeps the instance a preview reads its tool renderers from |
 | `neo-pi.messages` | `patch/messages.ts` | `InteractiveMode.addMessageToChat` |

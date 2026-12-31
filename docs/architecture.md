@@ -162,7 +162,7 @@ One row per directory. Main files are the ones a change usually starts from.
 | `copy/` | What a fullscreen selection copies and highlights, from source text rather than screen rows | `selection.ts` (`installSelection`), `table.ts` (`installTableSelection`), `protocol/`, `markdown.ts`, `messages.ts`, `box.ts`, `tool-cell.ts`, `settings.ts`, `index.ts` (`installCopy`) |
 | `core/` | The application-independent modal-key model, and the one read of a shared `globalThis` slot | `types.ts`, `registry.ts` (`registry`, `registerContext`, `setLayer`), `keymap.ts` (`compile`), `machine.ts` (`Machine`), `config.ts` (`userLayer`), `help.ts`, `describe.ts`, `global.ts` (`sharedState`) |
 | `defaults/` | pi's native set, registered through the api like any extension | `index.ts` (`registerDefaults`), `cells.ts` (`SESSION`), `message.ts` (`MESSAGE`), `caret-cursor.ts`, `visual.ts`, `prompt.ts`, `prompt-visual.ts`, `viewport.ts`, `pickers.ts` (`TREE`, `RESUME`, `PICKER`), `help-menu.ts`, `ids.ts` (`NORMAL`, `INSERT`, `VISUAL`, `INPUT`), `editor.ts` (`EditorInternals`) |
-| `display/` | The two things neo-pi adds to pi's own drawing, and their switches | `fallback-title.ts`, `thinking-label.ts`, `settings.ts` (`displaySettings`, `readDisplay`), `index.ts` (`installDisplay`) |
+| `display/` | What neo-pi changes in pi's own drawing, and the switches | `fallback-title.ts`, `thinking-label.ts`, `image-downscale.ts`, `settings.ts` (`displaySettings`, `readDisplay`), `index.ts` (`installDisplay`) |
 | `extension/` | The factory pi loads: checks that one copy runs and that pi is in the verified range, installs everything, runs the session, and tears it down | `index.ts`, `guard.ts` (`claimInstance`, `releaseInstance`), `pi-version.ts` (`takePiVersionWarning`, `piVersionWarning`) |
 | `host/` | Runs the core against pi's input, focus and UI, and loads the config files | `host.ts` (`Host`), `surfaces.ts` (`registerSurface`, `subscribe`), `focus.ts` (`Focus`), `indicator.ts` (`showIndicator`, `claimIndicator`, `formatMode`), `hint.ts`, `keys.ts`, `jump-hint.ts`, `locate.ts`, `attach.ts` (`attachBelow`), `tint.ts`, `editor-cursor.ts`, `editor-layout.ts` (`wrapEditorLayout`), `immediate.ts` (`renderConsumedKey`), `autocomplete.ts` (`closeAutocomplete`), `renderer.ts` (`onRendererStart`), `user-config.ts` (`loadUserConfig`, `loadDisplaySettings`), `code-config.ts` (`loadCodeConfig`, `Config`) |
 | `live/` | Animated glyphs, written between frames without a re-render | `index.ts` (`live`, `spinner`, `elapsed`, `dropLive`, `installLive`), `layer.ts`, `state.ts` |
@@ -281,6 +281,7 @@ that loads before or after neo-pi shares the same maps.
 | the user-cell renderer | `neo-pi.user-cell.renderer` | `user/cell.ts` |
 | the display switches | `neo-pi.display.settings` | `display/settings.ts` |
 | the thinking label hook | `neo-pi.display.thinking-label` | `display/thinking-label.ts` |
+| the resized images, their queue and the TUI | `neo-pi.display.image-downscale` | `display/image-downscale.ts` |
 | the mode indicator and its claim | `pi.neo-pi.indicator.v1` | `host/indicator.ts` |
 | pointer move and press listeners | `pi.hover.listeners` | `ui/pointer.ts` |
 | reload holds | `neo-pi.reload-holds.v1` | `api/reload.ts` |
@@ -334,6 +335,7 @@ event. Everything modal lives behind that check.
 | the cell menu, the focus tint, the highlight on the cell under the pointer, the hint, the indicator | yes | no; the menu needs the host or the pointer, and mouse input reaches components in fullscreen only |
 | block splitters, tables, code fences, the user-cell hook | yes | yes; installed at load, before the first draw |
 | the display features, `fallbackTitle` and `thinkingLabel` | yes | yes; the switches are read at load for this reason |
+| the display feature `imageDownscale` | yes | no |
 | live glyphs | in-place writes | no; `live()` returns plain text, since pi-tui ≥ 1.10 draws regular mode without `applyLineResets` |
 | a resize that draws the cells on screen first | yes, on pi-tui ≥ 1.11, while the transcript follows its end | no |
 | wheel acceleration | yes | no; a `TuiMainScreen` has no accelerator to patch |
@@ -432,6 +434,7 @@ install under `~/.pi/agent/install/releases/<version>/node_modules`.
 | `actions` | the cell menu, its anchor, and the commands the keys run |
 | `user-cell` | the user-cell renderer, and pi's own drawing with none |
 | `display` | the readable tool title and the `Thinking:` label |
+| `image-downscale` | inline images sent at the size of their cells |
 | `focus` | focus: cell navigation, scrolling to focus, the tint, focus providers |
 | `copy`, `copy-selection` | the copy pipeline under pi's fullscreen selection; which selections a table answers |
 | `select-keep` | a selection survives a resize and streamed output; a table's cells select as a block |
