@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.2.0
+
 - **A click on an inline image, or `enter` on its cell, opens an image viewer** over the whole screen: `h` `j` `k` `l` or a
   drag pan, `+` `-` or the wheel zoom, `0` fits, `n` `p` and the footer's controls step through the
   images of the session branch, and `q` or escape close it. It draws the session's image, not the
