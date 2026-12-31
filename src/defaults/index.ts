@@ -38,6 +38,7 @@ import {
 } from "../api/index.ts";
 import { installCopy } from "../copy/index.ts";
 import { PAGER_CONTEXT, pagerCommands, pagerKeys } from "../notices/pager.ts";
+import { IMAGE_CONTEXT, viewerCommands, viewerKeys } from "../viewer/viewer.ts";
 import { HINT_CONTEXT } from "../host/hint.ts";
 import { getCurrentWin, windowBindings, windowCommands } from "../windows/index.ts";
 import { ensureSurface } from "../windows/surfaces.ts";
@@ -207,8 +208,11 @@ const bindings: LayerBindings = {
 		// Down to a character caret in the cursor's message (message.ts).
 		l: "message.enter",
 		right: "message.enter",
-		// The cell under the cursor, or the item under the caret inside it.
+		// The cell under the cursor, or the item under the caret inside it. A cell with an image opens
+		// the viewer, and `shift+enter` or `Z` expands it.
 		enter: "cell.toggle",
+		"shift+enter": "cell.toggleWhole",
+		Z: "cell.toggleWhole",
 		"[": "session.prompt.previous",
 		"]": "session.prompt.next",
 		"/": "session.search",
@@ -217,6 +221,10 @@ const bindings: LayerBindings = {
 	},
 	[`${PAGER_CONTEXT}:normal`]: {
 		...pagerKeys,
+	},
+	// The image viewer, opened by a click on an inline image.
+	[`${IMAGE_CONTEXT}:normal`]: {
+		...viewerKeys,
 	},
 	// The caret in a message: character motions; esc goes back to the cell under the caret. `enter`
 	// folds the item under the caret, and the whole cell when the row holds none or `shift` is down.
@@ -273,6 +281,8 @@ export function registerDefaults(): () => void {
 		registerContext({ id: MSG_CONTEXT, modes: { [NORMAL]: true }, defaultMode: NORMAL }),
 		registerContext({ id: PAGER_CONTEXT, modes: { [NORMAL]: true }, defaultMode: NORMAL }),
 		registerContext({ id: HINT_CONTEXT, modes: { [NORMAL]: true }, defaultMode: NORMAL }),
+		registerContext({ id: IMAGE_CONTEXT, label: "image", modes: { [NORMAL]: true }, defaultMode: NORMAL }),
+		...Object.entries(viewerCommands).map(([id, command]) => registerCommand(id, command)),
 		registerPickers(),
 		...Object.entries(pagerCommands).map(([id, command]) => registerCommand(id, command)),
 		...Object.entries(visualCommands).map(([id, command]) => registerCommand(id, command)),
@@ -300,6 +310,12 @@ export function registerDefaults(): () => void {
 			unbound: () => true,
 		}),
 		registerSurface({
+			context: IMAGE_CONTEXT,
+			owns: () => false,
+			// The viewer covers the screen, so no key may reach the prompt behind it.
+			unbound: () => true,
+		}),
+		registerSurface({
 			context: SESSION,
 			owns: isMainEditor,
 			focus: focusEditor,
@@ -322,6 +338,7 @@ export function registerDefaults(): () => void {
 	// The pager's surface is the one a pager window needs: wrap the raw surface right away, so a
 	// reload that registers this raw surface again does not leave it replacing the wrapper.
 	ensureSurface(PAGER_CONTEXT);
+	ensureSurface(IMAGE_CONTEXT);
 	return () => {
 		for (const dispose of disposers.reverse()) dispose();
 	};

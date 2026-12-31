@@ -248,6 +248,7 @@ extension does. `registerPickers` in `src/defaults/pickers.ts` adds pi's pickers
 | `status`, `footer` | — | `normal` | `normal` | their window views; the dock's rows above and below the prompt |
 | `hint` | — | `normal` | `normal` | none; the which-key hint's float, which is not focusable |
 | `messages.pager` | — | `normal` | `normal` | its window view; `unbound` consumes keys so none reaches the prompt |
+| `images.viewer` | — | `normal` | `normal` | its window view; `unbound` consumes keys so none reaches the prompt |
 
 The modes are `normal` (NORMAL, accent), `insert` (INSERT, success), `visual`
 (VISUAL, warning), `visualCells` (V-CELLS, warning) and `picker` (PICKER, no
@@ -285,6 +286,17 @@ and its owner binds `focus.input` in its own context to hand the prompt over.
 In the session's normal mode, `g <` (g then <) runs `notices.pager` and opens the message
 history pager; `/neo-pi messages` opens the same pager. In the `messages.pager` context,
 `q` and escape close it, and `j`, `k`, `ctrl+d`, `ctrl+u`, `g g` and `G` scroll it.
+
+A click on an inline image, or `enter` on its cell, opens the image viewer (`windows.md`, "The image viewer"). Its keys are
+in `images.viewer:normal`; a count repeats a pan, a zoom step or a step through the images.
+
+| Keys | Command |
+| --- | --- |
+| `h`, `j`, `k`, `l` and the arrows | `images.left`, `images.down`, `images.up`, `images.right` |
+| `+`, `=` and `-` | `images.zoomIn`, `images.zoomOut` |
+| `0` | `images.fit` |
+| `n`, `p` | `images.next`, `images.previous` |
+| `q`, escape | `images.close` |
 
 ### pi's actions as commands
 

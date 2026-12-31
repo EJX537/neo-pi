@@ -6,9 +6,11 @@
  *
  * Each kind decides through `CellType.toggle` what toggling means for it, and pi's own kinds flip
  * the same `expanded` flag a left click flips. The session's cursor stays where it is.
+ *
+ * On the session's cursor, `enter` on a cell that draws an image opens the image viewer instead.
  */
 
-import type { Component } from "@earendil-works/pi-tui";
+import type { Component, TuiAltScreen } from "@earendil-works/pi-tui";
 import type { PiHost } from "../api/index.ts";
 import { foldRoot, toggleFoldAt } from "../cells/folds.ts";
 import { cellPartAt } from "../cells/parts.ts";
@@ -16,6 +18,7 @@ import { type CellKind, cellTypeOf } from "../cells/index.ts";
 import type { CustomMessageInternals, ToolExecutionInternals } from "../patch/targets.ts";
 import { SESSION } from "../defaults/cells.ts";
 import { caretOf, raiseCaret } from "../defaults/message.ts";
+import { openViewerOnCell } from "../viewer/viewer.ts";
 import { cursorToggle, innermost } from "./target.ts";
 
 /** The toggle a kind's cells offer, or none. */
@@ -72,6 +75,9 @@ export function caretPlace(host: PiHost): { cell: Component; row: number } | und
  */
 export function toggleAtCursor(host: PiHost, whole: boolean): void {
 	const place = whole ? undefined : caretPlace(host);
+	// `enter` on the session's cursor opens a cell's image; `toggleWhole` still expands that cell.
+	const target = host.modes.target(SESSION);
+	if (!whole && !place && target && openViewerOnCell(host.tui as TuiAltScreen, target)) return;
 	const cell = place?.cell ?? cursorToggle(host.modes.target(SESSION));
 	if (!cell) {
 		host.pi.ui.notify("No cell under the cursor", "info");

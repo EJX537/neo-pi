@@ -172,6 +172,7 @@ One row per directory. Main files are the ones a change usually starts from.
 | `preview/` | A session's entries drawn the way pi's log draws them, at a width | `index.ts` (`drawPreview`), `entry.ts`, `cells.ts`, `compact.ts`, `cache.ts`, `still.ts`, `types.ts` |
 | `resize/` | Draws the cells on screen first after a terminal resize, and the rest when the width holds still or input arrives | `index.ts` (`installResize`) |
 | `ui/` | Components and helpers other extensions draw with, reached through `neo.ui`; no index | `frame.ts`, `lines.ts`, `rows.ts`, `chips.ts`, `folds.ts`, `action-strip.ts`, `tool-frame.ts`, `tool-box.ts`, `cell-chrome.ts`, `tool-glyph.ts`, `tool-name.ts`, `tool-style.ts`, `spinner.ts`, `glass.ts`, `pointer.ts`, `ansi.ts`, `fit.ts`, `text.ts`, `nerd-fonts.ts`, `output-pad.ts`, `view-repaint.ts` |
+| `viewer/` | The image viewer a click on an inline image opens (see `windows.md`, "The image viewer") | `viewer.ts` (`startImageViewer`, `openViewer`, `viewerCommands`), `click.ts` (`installImageViewerClick`), `images.ts` (`sessionImages`), `geometry.ts` (`place`) |
 | `user/` | The hook an extension draws user messages with; neo-pi owns the one patch that calls it | `cell.ts` (`registerUserCellRenderer`), `layer.ts` (`installUserCell`) |
 | `wheel/` | Velocity-based wheel acceleration in fullscreen on macOS | `index.ts` (`installWheel`) |
 | `windows/` | Buffers and windows, modelled on neovim, inside pi's fullscreen layout, and floats outside the tree, drawn as pi-tui overlays on the fullscreen mount; pi's transcript and its prompt dock are built-in buffers in the default tree (see `windows.md`) | `windows.ts` (`openWin`, `winClose`, `winMove`, `winSetConfig`, `defaultTree`), `floats.ts` (`FloatView`, `openFloat`, the overlay attach and detach, `floatRect`, `focusFloat`), `buffers.ts` (`createBuf`, `sessionBuf`, `statusBuf`, `promptBuf`, `footerBuf`), `tree.ts` (`auto`), `layout.ts` (`openLayout`), `pane.ts`, `separator.ts`, `size.ts`, `keys.ts` (`windowBindings`), `mount.ts` (`installWindows`, `adoptMounted`, the `switchTuiMode` layer), `surfaces.ts`, `events.ts` (`on`), `state.ts`, `types.ts` |
@@ -235,6 +236,7 @@ At `session_shutdown`:
 | `queueUntilInstall()`, only when `reason` is `"reload"` | direct registrations: they wait for the copy the reload loads | the old api, which serves draws until then |
 | `closePager()` | the message history pager layout and its cover token | visible notices and the history ring |
 | `releaseInstance()`, only when `reason` is `"reload"` | this copy's claim on the process | the import check that still refuses a second copy beside a live one |
+| `stopViewer()` | the image viewer's layout, its uploads and this session's context | the click layer |
 
 pi fires `session_shutdown` with `reason: "reload"` before it re-evaluates the modules, then
 `session_start` with `reason: "reload"`. So `/reload` runs the factory again, and the
@@ -280,6 +282,7 @@ that loads before or after neo-pi shares the same maps.
 | logged failures, the messages shown to the user, and the file sink | `neo-pi.log.v1` | `log/index.ts` |
 | the user-cell renderer | `neo-pi.user-cell.renderer` | `user/cell.ts` |
 | the display switches | `neo-pi.display.settings` | `display/settings.ts` |
+| the image viewer and this session's context | `neo-pi.viewer.v1` | `viewer/viewer.ts` |
 | the thinking label hook | `neo-pi.display.thinking-label` | `display/thinking-label.ts` |
 | the resized images, their queue and the TUI | `neo-pi.display.image-downscale` | `display/image-downscale.ts` |
 | the mode indicator and its claim | `pi.neo-pi.indicator.v1` | `host/indicator.ts` |
@@ -438,6 +441,7 @@ install under `~/.pi/agent/install/releases/<version>/node_modules`.
 | `focus` | focus: cell navigation, scrolling to focus, the tint, focus providers |
 | `copy`, `copy-selection` | the copy pipeline under pi's fullscreen selection; which selections a table answers |
 | `select-keep` | a selection survives a resize and streamed output; a table's cells select as a block |
+| `image-viewer` | a click on an inline image, and the viewer's zoom, pan, navigation, uploads and close |
 | `resize` | the first frame at a new width, a drag, and what settles the cells off screen |
 | `yank` | `y` in each context, and the flash that names what it took |
 | `render` | the host against a renderer pi builds later, and a session that starts in regular mode |

@@ -20,6 +20,7 @@ neo-pi is a superset of pi's harness. It never changes the agent.
   - tables drawn as cells, and `enter` to toggle the cell under the cursor;
   - a glyph and a readable label for pi's own tools, and `Thinking:` before a reasoning block;
   - inline images sent to the terminal at the size they show, so a large screenshot costs less to scroll past;
+  - a click on an inline image, or `enter` on its cell, opens it over the whole screen, with zoom, pan and the session's other images;
   - pi's warnings, errors and statuses as floats or in a `msg` window, with the message
     history pager on `g<`;
   - `<leader> ?` for every shortcut, in-place animation for a cell's `live` glyphs, and macOS

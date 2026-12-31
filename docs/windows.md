@@ -748,6 +748,30 @@ session, or when pi no longer has the method.
 - **One window per component buffer.** A component has one parent, so a second window on a
   component buffer throws ("already shown in window N"), and a layout refuses one in two panes.
   The four built-in buffers are component buffers.
+## The image viewer
+
+`src/viewer/` is a view of this kind on one line buffer. A layer on
+`TuiAltScreen.dispatchMouseToLayout` (`click.ts`) takes a left `click` on an inline image: it reads
+the kitty id under the pointer from the painted frame, finds the `Image` component that has it, and
+opens the viewer on that image among those of the session branch's tool results and user messages.
+pi sends the `click` only for a press and a release on one cell that no component claimed, so a
+drag selects as before. An image that is no session entry's, and a click while a dialog of pi's
+holds the focus, go on to pi.
+
+`enter` on the session's cursor opens the viewer on the first image of its cell (`cell.toggle`).
+
+pi draws no image for a user message, so those are reached from the viewer only.
+
+The buffer draws a header, the image and a footer with the two controls. It does not use pi-tui's
+`Image`: `renderImage` registers a new transmission generation, and pi uploads again for a new one.
+The viewer calls it once per image and then rewrites the controls of that line, the source
+rectangle (`x`, `y`, `w`, `h`) and the cell box (`c`, `r`). `TuiAltScreen.prepareKittyScreen` turns
+such a line into a placement (`a=p`). pi may drop an upload that is off screen to stay under its
+own limits, and then sends it again. The upload is registered with one row, because pi crops an
+image line by its registered rows and would overwrite the source rectangle. Closing deletes the
+uploads. `geometry.ts` holds the arithmetic: a zoom of 1 fits the image, and an axis that fits its
+cells shows whole.
+
 - **Closing the prompt window does not strand a dialog.** While no window shows the `prompt`
   buffer and the prompt is needed, the prompt view mounts below the tree.
 - **Register the context first.** `createBuf` checks the types of `context`, `render` and `mouse`, not that the context exists.

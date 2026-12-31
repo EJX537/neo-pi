@@ -216,7 +216,8 @@ run `menu.previous`; `enter` runs `menu.pick`; `escape` and `q` run `menu.close`
 context is registered once at install time, with a surface whose `owns` returns false and
 whose `unbound` consumes every key. The native set (`src/defaults/index.ts`) binds `enter` to `cell.toggle`
 in `session:normal` and `session.message:normal`, and `shift+enter` and `Z` to
-`cell.toggleWhole` in `session.message:normal`. No default key runs `cell.copy` in normal
+`cell.toggleWhole` in both. On a cell that draws an image, `enter` in `session:normal` opens the
+image viewer on its first image instead (`windows.md`, "The image viewer"). No default key runs `cell.copy` in normal
 mode: the visual modes bind `y` to their own copy commands.
 
 A right-click on a cell opens the menu at the pointer: its left edge sits at the pointer column,

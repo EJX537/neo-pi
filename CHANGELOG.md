@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **A click on an inline image, or `enter` on its cell, opens an image viewer** over the whole screen: `h` `j` `k` `l` or a
+  drag pan, `+` `-` or the wheel zoom, `0` fits, `n` `p` and the footer's controls step through the
+  images of the session branch, and `q` or escape close it. It draws the session's image, not the
+  small copy, and uploads it once. Fullscreen and the kitty protocol only. New context
+  `images.viewer` with the `images.*` commands, which can be rebound. A click that drags still
+  selects. `shift+enter` and `Z` now expand the session cursor's cell, which `enter` no longer does
+  for a cell with an image. The api does not change.
 - **Inline images go to the terminal at the size of their cells** (`display.imageDownscale`, on by
   default). pi sent each image at its source size, so scrolling past large screenshots stalled
   while the terminal decoded them again. pi's own image draws first, and the small one replaces it

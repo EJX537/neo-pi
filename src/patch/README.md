@@ -81,7 +81,7 @@ Equal orders run the later registration outside. `=` joins owners of the same or
 | `TuiAltScreen.getActiveSelectionText` | `neo-pi.copy.table` (0), `neo-pi.copy` (-10) |
 | `TuiAltScreen.doRender` | `neo-pi.resize` (20), `neo-pi.copy` (-10), `neo-pi.focus` (-20) |
 | `TuiAltScreen.applySearchHighlights` | `neo-pi.windows` = `neo-pi.focus` (0) |
-| `TuiAltScreen.dispatchMouseToLayout` | `neo-pi.windows` = `neo-pi.actions` (0) |
+| `TuiAltScreen.dispatchMouseToLayout` | `neo-pi.windows` = `neo-pi.actions` = `neo-pi.viewer` (0) |
 | `TuiBase.dispatchMouseToOverlay` | `tui.pointer` = `neo-pi.focus` (0) |
 | `TuiBase.compositeLineAt` | `neo-pi.windows` (1), `tui.glass` (0) |
 | `TuiAltScreen.applySelection` | `neo-pi.caret-cursor` (10), `neo-pi.copy` (-10) |
@@ -123,6 +123,7 @@ neo-pi's own layers, by owner. The files are under `src/`.
 | `neo-pi.notices` | `notices/source.ts` | `showError`, `showWarning` and `showStatus` |
 | `neo-pi.wheel` | `wheel/index.ts` | `parseSgrMouseEvent` and `WheelScrollAccelerator.next` |
 | `neo-pi.display.image-downscale` | `display/image-downscale.ts` | `Image.render`: lends a resized PNG for the length of pi's render |
+| `neo-pi.viewer` | `viewer/click.ts` | `dispatchMouseToLayout`: a left click on an inline image |
 | `neo-pi.display.fallback-title` | `display/fallback-title.ts` | `ToolExecutionComponent.createCallFallback`; the thinking label is pi's own Markdown transformer, not a patch |
 | `neo-pi.interactive` | `patch/interactive.ts` | `InteractiveMode.init`, which keeps the instance a preview reads its tool renderers from |
 | `neo-pi.messages` | `patch/messages.ts` | `InteractiveMode.addMessageToChat` |

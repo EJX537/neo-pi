@@ -30,6 +30,8 @@ import { installActions } from "../actions/index.ts";
 import { installDisplay, startImageDownscale } from "../display/index.ts";
 import { installUserCell } from "../user/index.ts";
 import { installWheel } from "../wheel/index.ts";
+import { installImageViewerClick } from "../viewer/click.ts";
+import { startImageViewer } from "../viewer/viewer.ts";
 import { adoptMounted, installWindows } from "../windows/index.ts";
 import { installResize } from "../resize/index.ts";
 import { installNotices } from "../notices/install.ts";
@@ -76,11 +78,15 @@ export default function neoPi(pi: ExtensionAPI) {
 	// since this drawing runs in regular mode too, where no session loads `neo-pi.json`.
 	loadDisplaySettings();
 	installDisplay(pi);
+	// At load, on the renderer's prototype: a click on an inline image opens the viewer.
+	installImageViewerClick();
 	// macOS wheel acceleration in fullscreen. At load, as it listens for session_start itself.
 	installWheel(pi);
 	let stop: (() => void) | undefined;
 	// The images this instance's UI session resized; a child session without a UI has none to drop.
 	let stopImages = () => {};
+	// Closes the image viewer and lets go of this session's images.
+	let stopViewer = () => {};
 	let reloadUser: (() => Promise<void>) | undefined;
 
 	pi.registerCommand("neo-pi", {
@@ -137,6 +143,7 @@ export default function neoPi(pi: ExtensionAPI) {
 		// The proxy, so `live()` reads the mode of whichever renderer /settings switched to.
 		stopLive = installLive(tui);
 		stopImages = startImageDownscale(tui);
+		stopViewer = startImageViewer(ctx);
 		// pi mounted its layout before this copy of neo-pi loaded: windows need it handed over.
 		adoptMounted(tui);
 
@@ -241,6 +248,9 @@ export default function neoPi(pi: ExtensionAPI) {
 		stopImages = () => {};
 		// The pager covers the whole screen: close it so its layout and cover token go with the session.
 		closePager();
+		// Before the modal host stops, while its context can still take the cursor back.
+		stopViewer();
+		stopViewer = () => {};
 		stop?.();
 		stop = undefined;
 		stopLive();
