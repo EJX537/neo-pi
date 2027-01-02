@@ -3,10 +3,10 @@
  * argument that says what it did, and how it ended. The `/resume` preview shows a session's last
  * exchange in a few rows, so a call costs one.
  *
- *   ▌ <icon> <label> <main argument>                     ✓ 1.2s
+ *   <rail> <icon> <label> <main argument>                ✓ 1.2s
  *
- * The rail carries the outcome: accent while no result has arrived, green when it finished, red
- * when it failed. A `toolCall` hook returns it as `toolRow`: it is the one place the preview draws
+ * The rail's colour is the outcome: accent while no result has arrived, green when it finished, red
+ * when it failed. The registered painter draws it (`ui/rail.ts`), else its column is blank. A `toolCall` hook returns it as `toolRow`: it is the one place the preview draws
  * a tool call itself, so the row borrows the pieces of neo-pi's tool cells.
  */
 

@@ -490,7 +490,8 @@ To open the view instead of pi's picker in fullscreen, layer on `neo.patch.showT
 return without `next`. For the session picker, use `neo.defaults.RESUME` and
 `neo.patch.showSessionSelector`. `neo.patch.showModelSelector` layers on the model selector that
 bare `/model` and the `app.model.select` key open; its `searchInput` argument is `/model`'s term.
-`neo.patch.showScopedModelsSelector` layers on `/scoped-models`.
+`neo.patch.showScopedModelsSelector` layers on `/scoped-models`, and `neo.patch.showThinkingSelector`
+on `/thinking`. `neo.patch.handleSessionCommand` layers on `/session`.
 An `unbound` hook can also type the character into a filter instead of swallowing it.
 
 ## Pitfalls

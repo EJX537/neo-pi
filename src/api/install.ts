@@ -5,6 +5,7 @@
 
 import { neo } from "./neo.ts";
 import { slot } from "./slot.ts";
+import { dropRailPainter } from "../ui/rail.ts";
 
 /**
  * Install `neo` as the api clients call, then run every queued registration in the order it was
@@ -12,6 +13,9 @@ import { slot } from "./slot.ts";
  */
 export function installApi(): void {
 	const shared = slot();
+	// The process start or a `/reload`: a painter still set belongs to extensions that are gone. A child
+	// session installs without queueing, and the painter of the session around it stays.
+	if (shared.queueing) dropRailPainter();
 	shared.api = neo;
 	shared.queueing = false;
 	const namespaces = neo as unknown as Record<string, Record<string, (...args: unknown[]) => unknown>>;

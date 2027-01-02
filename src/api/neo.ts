@@ -27,7 +27,7 @@ import { getModes, onCommand, registerFocusProvider, registerSurface, subscribe 
 import { Tint, tintRow } from "../host/tint.ts";
 import { interactiveMode, toolDefinition } from "../patch/interactive.ts";
 import { original, patch } from "../patch/patch.ts";
-import { componentHandleMouse, componentRender, interactiveInit, sessionBuildIndex, sessionPreparePrompt, sessionRewriteFile, sessionSystemPrompt, showModelSelector, showScopedModelsSelector, showSessionSelector, showTreeSelector, terminalWrite, tuiPrepareKitty } from "../patch/targets.ts";
+import { componentHandleMouse, componentRender, handleSessionCommand, interactiveInit, sessionBuildIndex, sessionPreparePrompt, sessionRewriteFile, sessionSystemPrompt, showModelSelector, showScopedModelsSelector, showSessionSelector, showThinkingSelector, showTreeSelector, terminalWrite, tuiPrepareKitty } from "../patch/targets.ts";
 import { captureTui } from "../patch/tui.ts";
 import { notify } from "../notices/notify.ts";
 import { registerUserCellRenderer } from "../user/cell.ts";
@@ -49,6 +49,7 @@ import { contains, onPointer } from "../ui/pointer.ts";
 import { Clipped, Indent, Row } from "../ui/rows.ts";
 import { oneLine, trimBlank } from "../ui/text.ts";
 import { toolBox } from "../ui/tool-box.ts";
+import { rail, registerRail } from "../ui/rail.ts";
 import { frameContentColumns, frameInner, frameLines, toneOf, TONES } from "../ui/tool-frame.ts";
 import { toolGlyph, toolGlyphChar } from "../ui/tool-glyph.ts";
 import { registerTool } from "../ui/tool-style.ts";
@@ -101,7 +102,8 @@ export type {
 export type { KeyHints } from "../ui/cell-chrome.ts";
 export type { FoldItem } from "../ui/folds.ts";
 export type { FrameEdge } from "../ui/frame.ts";
-export type { FrameTone } from "../ui/tool-frame.ts";
+export type { RailPainter } from "../ui/rail.ts";
+export type { FrameTheme, FrameTone } from "../ui/tool-frame.ts";
 export type { ToolGlyph, ToolStyle } from "../ui/tool-style.ts";
 export type { Rect } from "../host/locate.ts";
 export type { AttachedRows, AttachHandle, AttachOptions } from "../host/attach.ts";
@@ -115,9 +117,9 @@ export const neo = {
 	keys: { ANY, EXTENSION_PRIORITY, NATIVE_PRIORITY, Tint, activeHolds, claimIndicator, editsText, editorFocused, focusTints, formatMode, getModes, holdReload, isMainEditor, isPaste, onCommand, onIndicatorClaim, registerCommand, registerContext, registerFocusProvider, registerMode, registerSurface, runAction, runSlash, setLayer, subscribe, tintRow },
 	cells: { cellActions, cellTypeOf, copyPngToClipboard, entryOf, markdownFields, registerBlockSplitter, registerCell, registerCellAction, registerCodeRenderer, registerUserCellRenderer, sessionCell },
 	copy: { COPY_SELECTION, SELECTION_COLUMNS, SELECTION_OFFSET, SELECTION_ROWS, insideMargin },
-	patch: { captureTui, componentHandleMouse, componentRender, interactiveInit, interactiveMode, original, patch, sessionBuildIndex, sessionPreparePrompt, sessionRewriteFile, sessionSystemPrompt, showModelSelector, showScopedModelsSelector, showSessionSelector, showTreeSelector, terminalWrite, toolDefinition, tuiPrepareKitty },
+	patch: { captureTui, componentHandleMouse, componentRender, handleSessionCommand, interactiveInit, interactiveMode, original, patch, sessionBuildIndex, sessionPreparePrompt, sessionRewriteFile, sessionSystemPrompt, showModelSelector, showScopedModelsSelector, showSessionSelector, showThinkingSelector, showTreeSelector, terminalWrite, toolDefinition, tuiPrepareKitty },
 	defaults: { PICKER, RESUME, TREE, isCell, messageOf },
-	ui: { BandedLines, Clipped, CutLines, FoldList, Indent, Lines, NERD_FONTS, Row, SPINNER, SPINNER_FRAME_MS, TONES, activeChip, attachBelow, attachments, band, contains, earlierLines, expandKey, fit, formatDuration, frame, frameContentColumns, frameInner, frameLines, frameRect, glass, inactiveChip, installGlass, keepBackground, liveWord, moreCount, moreLines, onPointer, oneLine, outputPad, registerTool, reopenBackground, requestRepaint, spinnerFrame, toneOf, toolBox, toolGlyph, toolGlyphChar, toolLabel, trimBlank, truncate },
+	ui: { BandedLines, Clipped, CutLines, FoldList, Indent, Lines, NERD_FONTS, Row, SPINNER, SPINNER_FRAME_MS, TONES, activeChip, attachBelow, attachments, band, contains, earlierLines, expandKey, fit, formatDuration, frame, frameContentColumns, frameInner, frameLines, frameRect, glass, inactiveChip, installGlass, keepBackground, liveWord, moreCount, moreLines, onPointer, oneLine, outputPad, rail, registerRail, registerTool, reopenBackground, requestRepaint, spinnerFrame, toneOf, toolBox, toolGlyph, toolGlyphChar, toolLabel, trimBlank, truncate },
 	windows: { bufDelete, bufRedraw, createBuf, footerBuf, getCurrentWin, holdPrompt, listBufs, listWins, on, openLayout, openWin, promptBuf, rectOf, sessionBuf, setCurrentWin, statusBuf, winClose, winMove, winScroll, winSetBuf, winSetConfig },
 	live: { dropLive, elapsed, live, spinner },
 	preview: { drawPreview, livePiRender, toolRow },

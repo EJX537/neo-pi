@@ -37,8 +37,10 @@ import {
 	sessionPreparePrompt,
 	sessionRewriteFile,
 	sessionSystemPrompt,
+	handleSessionCommand,
 	showModelSelector,
 	showScopedModelsSelector,
+	showThinkingSelector,
 	showSessionSelector,
 	showTreeSelector,
 	terminalWrite,
@@ -68,8 +70,10 @@ const OWN: Record<string, Namespace> = {
 		sessionPreparePrompt,
 		sessionRewriteFile,
 		sessionSystemPrompt,
+		handleSessionCommand,
 		showModelSelector,
 		showScopedModelsSelector,
+		showThinkingSelector,
 		showSessionSelector,
 		showTreeSelector,
 		terminalWrite,
@@ -93,7 +97,7 @@ const QUEUED: Record<string, ReadonlySet<string>> = {
 		"subscribe",
 	]),
 	cells: new Set(["registerBlockSplitter", "registerCell", "registerCellAction", "registerCodeRenderer", "registerUserCellRenderer"]),
-	ui: new Set(["registerTool"]),
+	ui: new Set(["registerRail", "registerTool"]),
 };
 
 function api(namespace: string, name: string): Namespace {

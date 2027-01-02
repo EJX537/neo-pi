@@ -280,6 +280,23 @@ export const showScopedModelsSelector = target<InteractivePickerInternals, [], v
 	key: "showModelsSelector",
 });
 
+/** pi's thinking level picker: `/thinking` with no level. An extension may replace it. */
+export const showThinkingSelector = target<InteractivePickerInternals, [], void>({
+	id: "InteractiveMode.showThinkingSelector",
+	host: () => InteractiveMode.prototype,
+	key: "showThinkingSelector",
+});
+
+/**
+ * pi's `/session`: it adds the session's info to the chat. An extension may show it elsewhere:
+ * `original` runs on an object that stands in for the mode's chat.
+ */
+export const handleSessionCommand = target<InteractivePickerInternals, [], void>({
+	id: "InteractiveMode.handleSessionCommand",
+	host: () => InteractiveMode.prototype,
+	key: "handleSessionCommand",
+});
+
 /** The private `InteractiveMode` state that a reload layer reads. */
 export interface InteractiveReloadInternals {
 	/** pi's one-line notice above the prompt: the same slot its own refusals use. */
@@ -776,6 +793,8 @@ export const staticTargets: Target<any, any, any>[] = [
 	showSessionSelector,
 	showModelSelector,
 	showScopedModelsSelector,
+	showThinkingSelector,
+	handleSessionCommand,
 	interactiveReloadCommand,
 	interactiveShowError,
 	interactiveShowWarning,

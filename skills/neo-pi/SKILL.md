@@ -27,7 +27,7 @@ import type { Buf, Win, LayerBindings } from "neo-pi";
 | `neo.windows` | buffers, splits, float windows, layouts, window events |
 | `neo.cells` | which components are cells, their actions, block splitters, the code renderer, user cells |
 | `neo.copy` | the copy protocol keys a component declares its text under |
-| `neo.ui` | drawing helpers: `Lines`, `Row`, `frame`, `toolBox`, chips, spinners, `fit`, `truncate`; `registerTool(name, { label, glyph })` gives a tool you add its icon and label wherever only its name is known |
+| `neo.ui` | drawing helpers: `Lines`, `Row`, `frame`, `toolBox`, chips, spinners, `fit`, `truncate`; `registerTool(name, { label, glyph })` gives a tool you add its icon and label wherever only its name is known; `registerRail(painter)` paints the first column of framed cells, and `rail(theme, tone)` gives that column to a cell of your own |
 | `neo.live` | animate part of a cell without re-rendering it |
 | `neo.patch` | layered patches on pi internals, ordered and replaced by owner |
 | `neo.preview` | draw a session branch the way pi's log draws it |
@@ -66,6 +66,7 @@ worked examples and pitfalls.
 | Take the mouse in a pane | `../../docs/windows.md`: "The mouse hook" |
 | Make a component a cell, or add an action to a cell kind | `../../docs/cells.md`: "Cells", "Adding an action to a kind" |
 | Split assistant replies into blocks, or draw code fences | `../../docs/cells.md`: "Blocks" |
+| Paint the rail of framed cells | `../../docs/cells.md`: "The rail" |
 | Draw user messages | `../../docs/cells.md`: "User cells" |
 | Make a copy take source text, not drawn rows | `../../docs/cells.md`: "The copy protocol" |
 | Animate a spinner or a timer in a cell | `../../docs/cells.md`: "Animation" |

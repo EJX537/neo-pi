@@ -70,6 +70,7 @@ after a consumer: registrations queue until it installs. Read a member per call,
 | Animation | `live`, `spinner`, `elapsed`: animate part of a cell without re-rendering it |
 | Buffers and windows | neovim-style `createBuf`, `openWin`, `openLayout` and events, in pi's fullscreen layout, and float windows outside the window tree (`openWin(buf, enter, { float })`, with `anchor`, `row`, `col`, `width`, `height`, `layout` and focus); a line buffer draws rows and takes the mouse through its `mouse` hook, and a component buffer shows one live pi-tui component in one window |
 | Tool looks | `registerTool(name, { glyph, label })` gives a tool you add its icon and label, for every surface that holds only the tool's name; pi's own tools are built in |
+| The rail | `registerRail(painter)` paints the first column of framed cells in the colour of their state; neo-pi leaves that column blank |
 | Patch points | `neo.patch`: layered patches on pi internals, ordered and replaced by owner |
 | Reload holds | `holdReload` refuses a `/reload` while the background work behind a hold runs; `activeHolds` lists them, with the callback that ends that work |
 | Notices | `neo.notify` shows ephemeral messages over a covering layout, as a non-capturing float or a `msg` window; the history pager opens with `g<` or `/neo-pi messages` |

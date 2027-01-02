@@ -1,26 +1,28 @@
 /**
- * The frame a self-drawn tool cell uses: a one-column rail in the state's colour, then the
- * content on the state's background, with a blank row above and below.
+ * The frame a self-drawn tool cell uses: a one-column rail, then the content on the state's
+ * background, with a blank row above and below. In this drawing `r` is the rail column:
  *
- *   ▌
- *   ▌ λ Codemode  script · 3 lines
- *   ▌ 2 calls · 0.4s
- *   ▌
+ *   r
+ *   r λ Codemode  script · 3 lines
+ *   r 2 calls · 0.4s
+ *   r
  *
- * The rail carries the outcome (accent while running, green done, red failed), so a cell's
- * state reads from its left edge. Cells that use it set `renderShell: "self"`, else pi's own
+ * The frame names the rail's colour, which carries the outcome (accent while running, green done,
+ * red failed), and the extension that registered a painter (`rail.ts`) draws it. Without one the
+ * column is blank. Cells that use the frame set `renderShell: "self"`, else pi's own
  * box would draw a second background around it.
  */
 
 import { truncateToWidth, visibleWidth } from "@earendil-works/pi-tui";
 import type { ContentColumns } from "../copy/protocol/index.ts";
 import { reopenBackground } from "./ansi.ts";
+import { railColumn } from "./rail.ts";
 
-const RAIL = "▌";
 /** Columns the frame takes from each row: the rail, one space before the content and one after. */
 const CHROME = 3;
 
-interface FrameTheme {
+/** The theme methods a frame draws with; pi's `Theme` fits. */
+export interface FrameTheme {
 	fg(color: string, text: string): string;
 	bg(color: string, text: string): string;
 }
@@ -71,10 +73,11 @@ export function frameLines(lines: string[], width: number, theme: FrameTheme, to
 	// One blank column on the right, matching the space after the rail.
 	const content = Math.max(1, inner - 1);
 	const open = theme.bg(tone.bg, "").replace(/\x1b\[49m$/, "");
+	const rail = railColumn(theme, tone);
 	return rows.map((line) => {
 		const fitted = truncateToWidth(` ${line}`, content);
 		const padded = fitted + " ".repeat(Math.max(0, inner - visibleWidth(fitted)));
 		// The rail sits on the cell's background, so it reads as the cell's left edge.
-		return theme.bg(tone.bg, theme.fg(tone.rail, RAIL) + reopenBackground(padded, open));
+		return theme.bg(tone.bg, rail + reopenBackground(padded, open));
 	});
 }

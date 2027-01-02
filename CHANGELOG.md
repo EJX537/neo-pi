@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- **neo-pi no longer draws the rail of framed cells.** `ui.frameLines` keeps its layout and background
+  and leaves the first column blank. **`ui.registerRail(painter)`** lets an extension paint that
+  column for a theme and a tone, and **`ui.rail(theme, tone)`** gives the column to a cell that puts it
+  in front of rows of its own. This changes how cells look: without an extension that registers a
+  painter, they have no rail. New types `RailPainter` and `FrameTheme`.
+- **`ui.toolBox` has the rail column too**, so its content is one column narrower. Its theme needs
+  `fg` now as well as `bg`, and in place of `isError` it takes a function that gives the tone, for an
+  entry whose state still changes.
+
 ## 0.2.1
 
 - **`openWin` takes `size: "auto"`** for a split `above` or `below`: a window as tall as its content.
@@ -32,7 +41,9 @@
 - **`ui.attachments()`** lists the rows attached below cells now, so an extension that takes cells out
   of the transcript can leave the ones another extension is using.
 - **`patch.showModelSelector`** is a patch target: an extension can open its own view in place of pi's
-  model selector. **`patch.showScopedModelsSelector`** is the same for `/scoped-models`.
+  model selector. **`patch.showScopedModelsSelector`** is the same for `/scoped-models`, and
+  **`patch.showThinkingSelector`** for `/thinking`.
+- **`patch.handleSessionCommand`** is a patch target: an extension can show `/session` in its own view.
 - **`patch.interactiveMode()`** gives pi's live `InteractiveMode`, or undefined before it runs.
 
 ## 0.1.7

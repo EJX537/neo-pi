@@ -402,7 +402,7 @@ symbol.
 
 A wrapper that draws a frame over text it composed itself, with no child to point at,
 declares `SELECTION_COLUMNS` instead of an offset. `src/ui/tool-frame.ts` does that for the
-tool cells that draw their own rail.
+tool cells in its frame. `src/ui/tool-box.ts` has children, so it declares an offset.
 
 `noteDecorated(decorated, own)` records that an extension drew a line over a component's
 output, so a copy reads the undecorated lines, and `undecorated(lines)` reads them back.
@@ -460,11 +460,12 @@ names where the code lives, not an import path.
 | `src/ui/nerd-fonts.ts` | `NERD_FONTS` | whether to draw Nerd Font icons, off with `PI_NERD_FONTS=0` |
 | `src/ui/output-pad.ts` | `outputPad()` | pi's `outputPad` setting for widgets and entry renderers, read at most once a second |
 | `src/ui/pointer.ts` | `onPointer`, `contains` | every pointer move and press, for overlays that react to hover and to presses outside themselves |
+| `src/ui/rail.ts` | `registerRail`, `rail`, `RailPainter` | the hook that paints the rail column, blank without a painter; see "The rail" |
 | `src/ui/rows.ts` | `Row`, `Clipped`, `Indent` | small layout components: a row with a right-hand part, a clipped child, an indented child |
 | `src/ui/spinner.ts` | `SPINNER`, `SPINNER_FRAME_MS`, `spinnerFrame(now)` | the braille dots spinner, one column wide, at 80 ms a frame |
 | `src/ui/text.ts` | `oneLine`, `trimBlank` | plain-text helpers for content that comes from tools, scripts and files |
-| `src/ui/tool-box.ts` | `toolBox(theme, isError, ...children)` | pi's own tool-cell box, for entries pi draws without one |
-| `src/ui/tool-frame.ts` | `frameLines`, `frameInner`, `frameContentColumns`, `toneOf`, `TONES` | the rail frame a self-drawn tool cell uses, plus the `SELECTION_COLUMNS` answer for its rows |
+| `src/ui/tool-box.ts` | `toolBox(theme, state, ...children)` | pi's own tool-cell box behind the rail column, for entries pi draws without one. `state` is whether the call failed, or a function that gives the `FrameTone`, read on every draw |
+| `src/ui/tool-frame.ts` | `frameLines`, `frameInner`, `frameContentColumns`, `toneOf`, `TONES` | the frame a self-drawn tool cell uses: the rail column, the background and the padding, plus the `SELECTION_COLUMNS` answer for its rows |
 | `src/ui/tool-glyph.ts` | `toolGlyph`, `toolGlyphChar` | the built-in icon table, for pi's own tools and the shared kinds; a tool name in no table draws the wrench |
 | `src/ui/tool-name.ts` | `toolLabel(name)` | a tool name as the transcript shows it: `web_fetch` becomes `Web Fetch` |
 | `src/ui/tool-style.ts` | `registerTool`, `toolStyle`, `ToolStyle`, `ToolGlyph` | the look an extension registers for its own tools: a glyph, a label and `preview: "plain"`, each optional, on `globalThis` |
@@ -493,6 +494,25 @@ neo.ui.registerTool("my_tool", {
 same name replaces the entry, and each extension registers again on every load, since `/reload`
 re-evaluates its modules. The registry lives on `globalThis` (`neo-pi.tools.v1`). A name in no
 registry and no built-in table draws the wrench and its name split on `_` and `-`.
+
+## The rail
+
+The first column of a framed cell is its rail, in the colour of the cell's state. neo-pi lays the
+column out and puts the cell's background behind it, and an extension paints it:
+
+```ts
+// In the factory, on every load.
+neo.ui.registerRail((theme, tone) => theme.fg(tone.rail, "┃"));
+```
+
+The painter returns exactly one column. Without one the column is blank, and no row moves.
+`frameLines` and `toolBox` include the column. A cell that lays out its own rows one column narrower puts
+`neo.ui.rail(theme, { rail, bg })` in front of each, and declares a `SELECTION_OFFSET` with `left: 1`.
+
+`registerRail` queues like the other registrations and returns a disposer. One painter at a time:
+registering again replaces it. It lives on `globalThis` (`neo-pi.rail.painter`). After a `/reload`,
+`installApi()` drops it before it replays the queue, so the painter of an extension that no longer
+registers one does not stay.
 
 ## Display features
 

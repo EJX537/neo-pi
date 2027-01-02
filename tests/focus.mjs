@@ -1066,8 +1066,8 @@ test("l lands on the first content character of a tool cell, past the rail", () 
 		assert.deepEqual(modes.current(), { context: "session.message", mode: "normal" });
 		const rows = rendered();
 		const header = cellRow("bash echo hi");
-		assert.equal(rows[header - 1].trim(), "▌", "the frame's blank padding row sits above the header");
-		assert.match(rows[header], /^▌ ⏺ bash echo hi/, "the header sits behind the rail");
+		assert.equal(rows[header - 1].trim(), "", "the frame's blank padding row sits above the header");
+		assert.match(rows[header], /^ {2}⏺ bash echo hi/, "the header sits behind the rail's column, blank without a painter");
 		assert.deepEqual(caretAt(), { row: header, col: 2 }, "on the header, past the rail and its space");
 		assert.equal(tui.getActiveSelectionText(), "⏺", "a one-character caret on the first content character");
 	});
@@ -1095,7 +1095,7 @@ test("enter on a fold head opens that item only; elsewhere it toggles the cell",
 			rendered()
 				.filter((line) => line.includes("body of"))
 				.map((line) => line.trim()),
-			["▌   body of a"],
+			["body of a"],
 			"one item opened",
 		);
 		assert.equal(rendered().some((line) => line.includes("body of b")), false, "the other stayed closed");
@@ -1219,7 +1219,7 @@ test("a fold's item lights under the pointer on top of its cell, with its body w
 				point(text);
 				const shown = tones();
 				const tone = [...shown].find(([row]) => row.includes(text))[1];
-				const lit = [...shown].filter(([, each]) => each === tone).map(([row]) => row.replace(/^[▌▸▾ ]+/, ""));
+				const lit = [...shown].filter(([, each]) => each === tone).map(([row]) => row.replace(/^[▸▾ ]+/, ""));
 				assert.deepEqual(lit, [head, body], `the whole open item, pointed at on "${text}"`);
 			}
 		}

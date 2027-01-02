@@ -50,7 +50,7 @@ of the client works in one of four ways:
 | --- | --- | --- |
 | constant | `keys.ANY`, `keys.EXTENSION_PRIORITY`, `keys.NATIVE_PRIORITY`, `defaults.TREE`, `defaults.RESUME`, `defaults.PICKER`, the `copy` keys | defined in the client |
 | patch | `neo.patch.*` but `toolDefinition` | the real function: `patch.ts` keeps its own registry on `globalThis` |
-| registration | `QUEUED` in `client.ts`: the `keys` and `cells` calls that return a disposer, and `ui.registerTool` | queued, and the call returns a disposer |
+| registration | `QUEUED` in `client.ts`: the `keys` and `cells` calls that return a disposer, `ui.registerRail` and `ui.registerTool` | queued, and the call returns a disposer |
 | forwarded | the rest | throws a named error |
 
 A disposer drops its registration while it waits and ends it once it ran. A queued call that
@@ -171,7 +171,7 @@ One row per directory. Main files are the ones a change usually starts from.
 | `patch/` | Layered patches on pi internals, one wrapper per method per process | `patch.ts` (`patch`, `original`, `owners`), `targets.ts`, `tui.ts` (`captureTui`), `interactive.ts` (`toolDefinition`), `messages.ts` (the message behind a live component), `children.ts` (a container's rows on every supported pi), `reload.ts`, `README.md` |
 | `preview/` | A session's entries drawn the way pi's log draws them, at a width | `index.ts` (`drawPreview`), `entry.ts`, `cells.ts`, `compact.ts`, `cache.ts`, `still.ts`, `types.ts` |
 | `resize/` | Draws the cells on screen first after a terminal resize, and the rest when the width holds still or input arrives | `index.ts` (`installResize`) |
-| `ui/` | Components and helpers other extensions draw with, reached through `neo.ui`; no index | `frame.ts`, `lines.ts`, `rows.ts`, `chips.ts`, `folds.ts`, `action-strip.ts`, `tool-frame.ts`, `tool-box.ts`, `cell-chrome.ts`, `tool-glyph.ts`, `tool-name.ts`, `tool-style.ts`, `spinner.ts`, `glass.ts`, `pointer.ts`, `ansi.ts`, `fit.ts`, `text.ts`, `nerd-fonts.ts`, `output-pad.ts`, `view-repaint.ts` |
+| `ui/` | Components and helpers other extensions draw with, reached through `neo.ui`; no index | `frame.ts`, `lines.ts`, `rows.ts`, `chips.ts`, `folds.ts`, `action-strip.ts`, `tool-frame.ts`, `rail.ts`, `tool-box.ts`, `cell-chrome.ts`, `tool-glyph.ts`, `tool-name.ts`, `tool-style.ts`, `spinner.ts`, `glass.ts`, `pointer.ts`, `ansi.ts`, `fit.ts`, `text.ts`, `nerd-fonts.ts`, `output-pad.ts`, `view-repaint.ts` |
 | `viewer/` | The image viewer a click on an inline image opens (see `windows.md`, "The image viewer") | `viewer.ts` (`startImageViewer`, `openViewer`, `viewerCommands`), `click.ts` (`installImageViewerClick`), `images.ts` (`sessionImages`), `geometry.ts` (`place`) |
 | `user/` | The hook an extension draws user messages with; neo-pi owns the one patch that calls it | `cell.ts` (`registerUserCellRenderer`), `layer.ts` (`installUserCell`) |
 | `wheel/` | Velocity-based wheel acceleration in fullscreen on macOS | `index.ts` (`installWheel`) |
@@ -282,6 +282,7 @@ that loads before or after neo-pi shares the same maps.
 | live glyph slots | `pi.live-glyphs.v3` | `live/state.ts` |
 | logged failures, the messages shown to the user, and the file sink | `neo-pi.log.v1` | `log/index.ts` |
 | the user-cell renderer | `neo-pi.user-cell.renderer` | `user/cell.ts` |
+| the rail painter | `neo-pi.rail.painter` | `ui/rail.ts` |
 | the image viewer and this session's context | `neo-pi.viewer.v1` | `viewer/viewer.ts` |
 | the display switches | `neo-pi.display.settings` | `display/settings.ts` |
 | the thinking label hook | `neo-pi.display.thinking-label` | `display/thinking-label.ts` |
@@ -310,8 +311,8 @@ Rules that keep load order and `/reload` safe:
   nothing from `core/`; `api/slot.ts`, which every consumer evaluates; and `extension/guard.ts`
   and `extension/pi-version.ts`, which run before the entry imports `core/`.
 - **Re-register on every load.** Call `registerContext`, `registerMode`, `registerCommand`,
-  `setLayer`, `registerSurface`, `registerCell`, `registerBlockSplitter` and
-  `registerUserCellRenderer` from the factory or the session start, every time. Never guard
+  `setLayer`, `registerSurface`, `registerCell`, `registerBlockSplitter`,
+  `registerRail` and `registerUserCellRenderer` from the factory or the session start, every time. Never guard
   with "already registered".
 - **The same id or source replaces the earlier entry.** `put()` in `core/registry.ts` sets the
   value under its id and keeps that id's place in the order; `registerSurface` keeps the
@@ -361,7 +362,7 @@ and pi's own jiti, which `host/code-config.ts` resolves from `getPackageDir()` t
 | a dynamic import names a literal path | reports a concatenation and a template with a substitution rather than passing them |
 | another extension imports `neo-pi`, and nothing under it | refuses a relative path into `neo-pi/` and any `neo-pi/` subpath |
 | nothing outside `neo-pi/` names `assistantUpdateContent` or "`AssistantMessageComponent.updateContent`" | neo-pi owns that target; register a splitter instead |
-| `showTreeSelector`, `showSessionSelector`, `showModelSelector` and `showScopedModelsSelector` stay open | neo-pi only declares them, so an extension that replaces a picker may layer on them |
+| `showTreeSelector`, `showSessionSelector`, `showModelSelector`, `showScopedModelsSelector` and `showThinkingSelector` stay open | neo-pi only declares them, so an extension that replaces a picker may layer on them |
 
 The scan reads static imports and re-exports, `import()`, `require()`, `jiti.import`, a path
 held in a `const`, `let` or `var`, and a template literal without a substitution.
@@ -484,7 +485,7 @@ install under `~/.pi/agent/install/releases/<version>/node_modules`.
 - **Do not patch `AssistantMessageComponent.updateContent` from another extension.** Register a
   block splitter. The consumer tree's boundary test refuses the patch.
 - **Never patch pi's pickers from neo-pi.** `showTreeSelector`, `showSessionSelector`,
-  `showModelSelector` and `showScopedModelsSelector` stay open for the extensions that replace them.
+  `showModelSelector`, `showScopedModelsSelector` and `showThinkingSelector` stay open for the extensions that replace them.
 - **A hold whose release never runs refuses every reload until pi restarts.** The command
   `/neo-pi force-reload` drops every hold, and names the ones it dropped.
 - **`openWin` for a split throws outside fullscreen.** So does `openLayout`; a window has no
